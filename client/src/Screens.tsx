@@ -9,6 +9,7 @@ import { LogoLoader } from './Loading';
 import { clearJoinError, createFriendsRoom, ensureMultiplayer, joinCode, playAI, playNow, retryMultiplayer, setIdentity, toast, useApp } from './store';
 import { setMuted, unlockAudio } from './sound';
 import { isReduced, setReduce, useReduce } from './prefs';
+import { HandPicker } from './HandPicker';
 import { OptionsEditor } from './Options';
 
 const card = (id: string): Card => ({ id, rank: id.slice(0, -1) as Card['rank'], suit: id.slice(-1) as Card['suit'] });
@@ -397,6 +398,13 @@ export function GuestEntry({ mode, invite, onDone }: { mode: 'new' | 'edit'; inv
               <input type="checkbox" role="switch" checked={reduce} onChange={(e) => setReduce(e.target.checked)} data-testid="reduce-toggle" />
               <i className="switch" aria-hidden="true" />
             </label>
+            <div className="row hands-row">
+              <span className="row-t">
+                <strong>Hands</strong>
+                <small>Photographed hands hold and play your cards</small>
+              </span>
+              <HandPicker />
+            </div>
           </div>
         )}
         <button className="pill primary big wide" type="submit" disabled={!clean} data-testid="guest-continue">

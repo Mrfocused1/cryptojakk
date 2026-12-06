@@ -38,6 +38,20 @@ export interface Flight {
   delay: number;
   dur: number;
   rot: number;
+  /** card's angle in the hand fan (deg). When set the flight pivots about its centre starting from this angle. */
+  rot0?: number;
+}
+/** The right hand carrying a played card: rises into the grip, goes with the card, lets go and drops away. */
+export interface Reach {
+  id: number;
+  variant: string;
+  from: Rect; // card box where it sat in the fan
+  to: Rect; // card box on the discard pile
+  rot0: number;
+  rot: number;
+  /** rise before the card moves, the carry (= the card's flight), then the withdrawal */
+  lead: number;
+  dur: number;
 }
 export interface Callout {
   id: number;
@@ -77,6 +91,7 @@ export interface AppState {
   suitOverride: Suit | null;
   freshDelay: Record<string, number>;
   flights: Flight[];
+  reaches: Reach[];
   dealKey: number;
   dealing: boolean;
   rematchRequested: boolean;
@@ -105,6 +120,7 @@ let state: AppState = {
   suitOverride: null,
   freshDelay: {},
   flights: [],
+  reaches: [],
   dealKey: 0,
   dealing: false,
   rematchRequested: false,
@@ -381,7 +397,7 @@ if (typeof window !== 'undefined') {
 
 function clearGame(): void {
   cancelFx();
-  patch({ view: null, flights: [], feed: null, callout: null, topOverride: null, suitOverride: null, freshDelay: {}, dealing: false, timer: null, history: null });
+  patch({ view: null, flights: [], reaches: [], feed: null, callout: null, topOverride: null, suitOverride: null, freshDelay: {}, dealing: false, timer: null, history: null });
 }
 
 function leaveRoomLocally(): void {

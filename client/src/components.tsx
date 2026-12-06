@@ -6,6 +6,7 @@ import { navigate } from './router';
 import { AVATAR_ICON_ART, markColour } from './avatarIcons';
 import { SUIT_PATH } from './suitPaths';
 import { isMuted, setMuted, subscribeMuted } from './sound';
+import { HandPicker } from './HandPicker';
 
 // ------------------------------------------------------------------ suits and cards
 
@@ -556,6 +557,13 @@ export function AppHeader({
             </span>
             <Icon name="next" className="row-go" />
           </button>
+          <div className="row hands-row" data-testid="menu-hands">
+            <span className="row-t">
+              <strong>Hands</strong>
+              <small>Photographed hands hold and play your cards</small>
+            </span>
+            <HandPicker />
+          </div>
           {inGame && onLeave && (
             <button
               className="row danger"

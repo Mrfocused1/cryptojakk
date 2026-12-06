@@ -1865,3 +1865,179 @@ button.hdr-logo {
     gap: 4px;
   }
 }
+
+/* ================================================================== virtual hands
+   The hand zone holds a photographed hand + fan. Layers inside .fan-rig share one origin (the grip) and one
+   scale (photo card width = game card width): shadow, hand (under the cards), cards, thumb (over the cards). */
+.hand-scroll.held {
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+}
+/* the stage clips the forearm at the table's lower edge (--below) and fades it out; it is far wider than the zone so
+   nothing else is cut. It never takes clicks: only the cards do. */
+.fan-stage {
+  position: absolute;
+  left: -300px;
+  right: -300px;
+  top: -140px;
+  bottom: calc(var(--below, 0px) * -1);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+}
+.fan-stage > .fan-rig {
+  margin-left: 300px;
+  margin-top: 140px;
+}
+.fan-rig {
+  position: absolute;
+  animation: fanSway 9s ease-in-out infinite;
+}
+.fan-rig .hand {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: auto;
+  height: auto;
+}
+.fan-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.fan-img.shadow {
+  z-index: 0;
+}
+.fan-img.back {
+  z-index: 1;
+}
+.fan-img.thumb {
+  z-index: 100;
+}
+.fan-rig .hc {
+  pointer-events: auto;
+  transition: left 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), rotate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.16s;
+}
+/* a selected card is pushed out of the fan along its own axis: `transform` runs after `rotate`, so translateY is the card's own up */
+.fan-rig .hc.selected {
+  transform: translateY(calc(var(--cw) * -0.36));
+}
+.fan-rig .hc.legal:not(.selected) {
+  transform: translateY(calc(var(--cw) * -0.1));
+}
+.fan-rig .hc.legal:hover:not(.selected) {
+  transform: translateY(calc(var(--cw) * -0.2));
+}
+.dealing .fan-rig .hc {
+  animation-name: fanDealIn;
+}
+@keyframes fanDealIn {
+  from {
+    opacity: 0;
+    translate: 0 -240px;
+    scale: 0.5;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+@keyframes fanSway {
+  0%,
+  100% {
+    transform: rotate(-0.55deg);
+  }
+  50% {
+    transform: rotate(0.55deg);
+  }
+}
+html[data-reduce='1'] .fan-rig {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fan-rig {
+    animation: none;
+  }
+}
+/* buttons stay above the forearm */
+.gt-play .gt-btn {
+  position: relative;
+  z-index: 2;
+}
+
+/* the right hand carrying a played card (drawn in the flight layer) */
+.reach {
+  position: fixed;
+  will-change: transform, opacity;
+}
+.reach-img {
+  position: absolute;
+  height: auto;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ------------------------------------------------------------ "Hands" picker (profile settings + in-game menu) */
+.hand-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hp-opt {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px 8px 5px;
+  min-width: 72px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(226, 236, 230, 0.25);
+  background: rgba(0, 20, 14, 0.6);
+  color: inherit;
+  font: 700 0.74rem/1.1 var(--display);
+  cursor: pointer;
+}
+.hp-opt.on {
+  border-color: #23d78c;
+  box-shadow: 0 0 0 1.5px #23d78c, 0 0 14px rgba(35, 215, 140, 0.35);
+}
+.hp-thumb {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  background: #0b2a1d;
+  overflow: hidden;
+}
+.hp-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.hp-opt.none .hp-thumb i {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(226, 236, 230, 0.5);
+  background: linear-gradient(45deg, transparent 44%, rgba(226, 236, 230, 0.5) 46% 54%, transparent 56%);
+}
+.hands-row {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.hands-row > strong {
+  display: block;
+}
+.hands-row > small {
+  display: block;
+  opacity: 0.75;
+  margin-top: 1px;
+}

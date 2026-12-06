@@ -4,8 +4,9 @@ import { type Card, type GameEvent, type PlayerView, type Suit, SUIT_SYMBOL } fr
 import type { RoomSnapshot } from '@shared/protocol';
 import { type NameCtx, describeGroup, groupEvents } from './describe';
 import { playSfx, type Sfx } from './sound';
-import { isReduced } from './prefs';
-import { type Callout, type Flight, type Rect, getState, patch } from './store';
+import { getHands, isReduced } from './prefs';
+import { NO_HANDS } from './hands';
+import { type Callout, type Flight, type Reach, type Rect, getState, patch } from './store';
 
 let timers: ReturnType<typeof setTimeout>[] = [];
 let idc = 1;
@@ -21,6 +22,8 @@ function later(ms: number, fn: () => void): void {
 
 const STEP = 340;
 const FLIGHT = 300;
+/** the right hand rises into its grip before the card moves: the only time a hand adds to a play */
+const REACH_LEAD = 110;
 
 interface Step {
   text: string;
@@ -30,6 +33,9 @@ interface Step {
   landTop?: Card;
   landSuit?: Suit;
   dur: number;
+  /** delay before the card leaves (sound and landing follow it) */
+  lead?: number;
+  reach?: Reach;
 }
 
 function rectOf(sel: string): Rect | null {
@@ -38,6 +44,18 @@ function rectOf(sel: string): Rect | null {
   const r = el.getBoundingClientRect();
   if (r.width === 0 || r.height === 0) return null;
   return { x: r.left, y: r.top, w: r.width, h: r.height };
+}
+
+/** A card of the player's hand. Fan cards are rotated, so their bounding box is bigger than the card: rebuild the card box. */
+function handCardRect(id: string): { rect: Rect; rot0?: number } | null {
+  const el = document.querySelector<HTMLElement>(`[data-hand-card="${id}"]`);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 || r.height === 0) return null;
+  if (el.dataset.rot === undefined) return { rect: { x: r.left, y: r.top, w: r.width, h: r.height } };
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  return { rect: { x: r.left + r.width / 2 - w / 2, y: r.top + r.height / 2 - h / 2, w, h }, rot0: Number(el.dataset.rot) || 0 };
 }
 
 function centred(r: Rect, w: number, h: number): Rect {
@@ -88,11 +106,23 @@ export function planEvents(events: GameEvent[], prev: PlayerView | null, view: P
         const flights: Flight[] = [];
         const to = discardRect;
         const seat = actor === me ? null : rectOf(`[data-anchor="seat-${actor}"]`);
+        // With hands on, one hand carries the last (top) card and the others travel with it, so they leave together.
+        const handsOn = actor === me && !reduced && getHands() !== NO_HANDS;
+        const fanHand = handsOn && e.cards.every((c) => handCardRect(c.id)?.rot0 !== undefined);
+        let reach = undefined as Reach | undefined;
         e.cards.forEach((c, k) => {
           let from: Rect | null;
-          if (actor === me) from = rectOf(`[data-hand-card="${c.id}"]`);
-          else from = seat ? centred(seat, (discardRect?.w ?? 60) * 0.6, (discardRect?.h ?? 84) * 0.6) : null;
-          if (from && to) flights.push({ id: idc++, card: c, from, to, delay: k * 90, dur: FLIGHT, rot: (k % 2 ? 1 : -1) * (3 + k * 2) });
+          let rot0: number | undefined;
+          if (actor === me) {
+            const hc = handCardRect(c.id);
+            from = hc?.rect ?? null;
+            rot0 = hc?.rot0;
+          } else from = seat ? centred(seat, (discardRect?.w ?? 60) * 0.6, (discardRect?.h ?? 84) * 0.6) : null;
+          if (!from || !to) return;
+          const rot = (k % 2 ? 1 : -1) * (3 + k * 2);
+          const delay = fanHand ? REACH_LEAD + k * 12 : k * 90;
+          flights.push({ id: idc++, card: c, from, to, delay, dur: FLIGHT, rot, ...(rot0 !== undefined ? { rot0 } : {}) });
+          if (fanHand && k === e.cards.length - 1) reach = { id: idc++, variant: getHands(), from, to, rot0: rot0 ?? 0, rot, lead: REACH_LEAD, dur: FLIGHT };
         });
         steps.push({
           text: line?.text ?? '',
@@ -101,7 +131,8 @@ export function planEvents(events: GameEvent[], prev: PlayerView | null, view: P
           sfx: 'flick',
           landTop: last,
           landSuit,
-          dur: STEP + Math.max(0, e.cards.length - 1) * 90,
+          dur: reach ? STEP + REACH_LEAD : STEP + Math.max(0, e.cards.length - 1) * 90,
+          ...(reach ? { lead: REACH_LEAD, reach } : {}),
         });
         break;
       }
@@ -181,8 +212,13 @@ export function planEvents(events: GameEvent[], prev: PlayerView | null, view: P
           feed: { id: cid, text: s.text },
           callout: s.callout ? { id: cid, ...s.callout } : getState().callout,
           flights: reduced ? getState().flights : [...getState().flights, ...s.flights],
+          ...(s.reach && !reduced ? { reaches: [...getState().reaches, s.reach] } : {}),
         });
-        if (s.sfx) playSfx(s.sfx);
+        if (s.sfx) {
+          const sfx = s.sfx;
+          if (s.lead) later(s.lead, () => playSfx(sfx));
+          else playSfx(sfx);
+        }
         if (s.callout) {
           later(1000, () => {
             if (getState().callout?.id === cid) patch({ callout: null });
@@ -191,13 +227,17 @@ export function planEvents(events: GameEvent[], prev: PlayerView | null, view: P
         if (s.landTop && !reduced) {
           const card = s.landTop;
           const suit = s.landSuit ?? card.suit;
-          later(FLIGHT, () => patch({ topOverride: card, suitOverride: suit }));
+          later((s.lead ?? 0) + FLIGHT, () => patch({ topOverride: card, suitOverride: suit }));
         }
       });
       t += s.dur;
       if (idx === steps.length - 1) later(t - 30, () => patch({ topOverride: null, suitOverride: null }));
     });
   };
+}
+
+export function removeReach(id: number): void {
+  patch({ reaches: getState().reaches.filter((r) => r.id !== id) });
 }
 
 export function removeFlight(id: number): void {

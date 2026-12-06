@@ -1,6 +1,7 @@
 // Small user preferences kept in localStorage. Sound lives in sound.ts; this holds "reduce animation".
 import { useSyncExternalStore } from 'react';
 import { readStore, writeStore } from './storage';
+import { DEFAULT_HANDS, NO_HANDS, isHandId } from './hands';
 
 const KEY = 'cj.reduce';
 let reduce = readStore(KEY) === '1';
@@ -32,5 +33,34 @@ export function useReduce(): boolean {
     },
     () => reduce,
     () => reduce,
+  );
+}
+
+// ------------------------------------------------------------------ hands ("None" = the classic layout)
+const HANDS_KEY = 'cj.hands';
+let hands = (() => {
+  const v = readStore(HANDS_KEY);
+  return v === NO_HANDS || (v !== null && isHandId(v)) ? v : DEFAULT_HANDS;
+})();
+const handSubs = new Set<() => void>();
+
+/** Selected hand type: a variant id from hands.ts, or 'none'. */
+export function getHands(): string {
+  return hands;
+}
+export function setHands(id: string): void {
+  if (id !== NO_HANDS && !isHandId(id)) return;
+  hands = id;
+  writeStore(HANDS_KEY, id);
+  for (const s of handSubs) s();
+}
+export function useHands(): string {
+  return useSyncExternalStore(
+    (cb) => {
+      handSubs.add(cb);
+      return () => handSubs.delete(cb);
+    },
+    () => hands,
+    () => hands,
   );
 }

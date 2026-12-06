@@ -19,8 +19,10 @@ import { RulesChips } from './Options';
 import { Results } from './Results';
 import { TimerReadout, TimerRing } from './Timer';
 import { causeText, openingNote, previewFor } from './describe';
-import { act, leaveRoom, useApp, type ClientTimer, type Flight } from './store';
-import { removeFlight } from './fx';
+import { act, leaveRoom, useApp, type ClientTimer, type Flight, type Reach } from './store';
+import { removeFlight, removeReach } from './fx';
+import { isReduced, useHands } from './prefs';
+import { CARD_RATIO, NO_HANDS, anchorsFor, fanExtent, fanLayout, handImage } from './hands';
 import { playSfx, unlockAudio } from './sound';
 
 const RANK_ORDER = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -36,23 +38,24 @@ function sortHand(hand: Card[]): Card[] {
 
 function FlightEl({ f }: { f: Flight }) {
   const ref = useRef<HTMLDivElement>(null);
+  const pivot = f.rot0 !== undefined; // a fan card: spin about its own centre, starting at its angle in the fan
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const dx = f.to.x - f.from.x;
-    const dy = f.to.y - f.from.y;
+    const dx = pivot ? f.to.x + f.to.w / 2 - (f.from.x + f.from.w / 2) : f.to.x - f.from.x;
+    const dy = pivot ? f.to.y + f.to.h / 2 - (f.from.y + f.from.h / 2) : f.to.y - f.from.y;
     const s = f.to.w / f.from.w;
     const anim = el.animate(
       [
-        { transform: 'translate(0px,0px) scale(1) rotate(0deg)' },
-        { transform: `translate(${dx}px,${dy}px) scale(${s}) rotate(${f.rot}deg)` },
+        { transform: pivot ? `translate(0px,0px) rotate(${f.rot0}deg) scale(1)` : 'translate(0px,0px) scale(1) rotate(0deg)' },
+        { transform: pivot ? `translate(${dx}px,${dy}px) rotate(${f.rot}deg) scale(${s})` : `translate(${dx}px,${dy}px) scale(${s}) rotate(${f.rot}deg)` },
       ],
       { duration: f.dur, delay: f.delay, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'both' },
     );
     anim.onfinish = () => removeFlight(f.id);
     return () => anim.cancel();
-  }, [f]);
-  const style: CSSProperties = { left: f.from.x, top: f.from.y, width: f.from.w, height: f.from.h, ['--cw' as string]: `${f.from.w}px` };
+  }, [f, pivot]);
+  const style: CSSProperties = { left: f.from.x, top: f.from.y, width: f.from.w, height: f.from.h, ['--cw' as string]: `${f.from.w}px`, ...(pivot ? { transformOrigin: '50% 50%' } : {}) };
   return (
     <div ref={ref} className="flight" style={style}>
       {f.card ? <CardFace card={f.card} style={{ ['--cw' as string]: `${f.from.w}px` }} /> : <CardBack style={{ ['--cw' as string]: `${f.from.w}px` }} />}
@@ -60,12 +63,69 @@ function FlightEl({ f }: { f: Flight }) {
   );
 }
 
+const WITHDRAW = 220;
+
+/**
+ * The right hand carrying a played card. Two halves so the card sits between them like in the photo: `back` (the
+ * hand, behind the card) and `front` (the thumb, over it). Both follow the card's own flight, then drop away.
+ */
+function ReachEl({ r, part }: { r: Reach; part: 'back' | 'front' }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const a = anchorsFor(r.variant);
+  const k = r.from.w / a.reachCardW;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const dx = r.to.x + r.to.w / 2 - (r.from.x + r.from.w / 2);
+    const dy = r.to.y + r.to.h / 2 - (r.from.y + r.from.h / 2);
+    const s = r.to.w / r.from.w;
+    const rise = r.from.h * 0.7;
+    const away = window.innerHeight - r.to.y + 40;
+    const total = r.lead + r.dur + WITHDRAW;
+    const hold = `translate(0px,0px) rotate(${r.rot0}deg) scale(1)`;
+    const anim = el.animate(
+      [
+        { offset: 0, opacity: 0, transform: `translate(0px,${rise}px) rotate(${r.rot0}deg) scale(1)`, easing: 'cubic-bezier(.2,.8,.3,1)' },
+        { offset: (r.lead * 0.7) / total, opacity: 1, transform: `translate(0px,${rise * 0.15}px) rotate(${r.rot0}deg) scale(1)` },
+        { offset: r.lead / total, opacity: 1, transform: hold, easing: 'cubic-bezier(.22,.8,.3,1)' },
+        { offset: (r.lead + r.dur) / total, opacity: 1, transform: `translate(${dx}px,${dy}px) rotate(${r.rot}deg) scale(${s})`, easing: 'cubic-bezier(.5,0,.9,.6)' },
+        { offset: 1, opacity: 0.6, transform: `translate(${dx}px,${dy + away}px) rotate(${r.rot}deg) scale(${s})` },
+      ],
+      { duration: total, fill: 'both' },
+    );
+    anim.onfinish = () => removeReach(r.id);
+    return () => anim.cancel();
+  }, [r]);
+  const style: CSSProperties = { left: r.from.x, top: r.from.y, width: r.from.w, height: r.from.h, transformOrigin: '50% 50%', opacity: 0 };
+  const img = (name: 'reach' | 'reach-thumb' | 'reach-shadow', cls: string) => (
+    <img className={`reach-img ${cls}`} src={handImage(r.variant, name)} alt="" draggable={false} style={{ left: -a.reachCardX * k, top: -a.reachCardY * k, width: a.reachW * k }} />
+  );
+  return (
+    <div ref={ref} className={`reach ${part}`} style={style} aria-hidden="true">
+      {part === 'back' ? (
+        <>
+          {img('reach-shadow', 'shadow')}
+          {img('reach', 'hand')}
+        </>
+      ) : (
+        img('reach-thumb', 'thumb')
+      )}
+    </div>
+  );
+}
+
 function FlightLayer() {
-  const { flights } = useApp();
+  const { flights, reaches } = useApp();
   return (
     <div className="flight-layer" aria-hidden="true">
+      {reaches.map((r) => (
+        <ReachEl key={`b${r.id}`} r={r} part="back" />
+      ))}
       {flights.map((f) => (
         <FlightEl key={f.id} f={f} />
+      ))}
+      {reaches.map((r) => (
+        <ReachEl key={`f${r.id}`} r={r} part="front" />
       ))}
     </div>
   );
@@ -206,15 +266,17 @@ interface HandCardProps {
   dealing: boolean;
   view: PlayerView;
   rot?: number;
+  /** fan card: rotates about its own centre (the photo's fan), `left`/`top` place its box inside the hand rig */
+  fan?: boolean;
   onTap: (c: Card) => void;
 }
 
-function HandCard({ card, index, left, top, z, legal, dim, selected, cover, order, shake, hint, fresh, dealing, view, rot = 0, onTap }: HandCardProps) {
+function HandCard({ card, index, left, top, z, legal, dim, selected, cover, order, shake, hint, fresh, dealing, view, rot = 0, fan = false, onTap }: HandCardProps) {
   const label = `${cardName(card)}${selected ? `, selected, play order ${order}` : cover ? ', can cover the Queen' : legal ? ', playable' : dim ? ', not playable' : ''}`;
   const cls = ['hc', legal ? 'legal' : '', cover ? 'cover' : '', dim ? 'dim' : '', selected ? 'selected' : '', shake ? 'shake' : '', fresh !== undefined ? 'fresh' : '', dealing ? 'dealt' : ''].filter(Boolean).join(' ');
-  const style: CSSProperties = { left, top, zIndex: z, rotate: rot ? `${rot.toFixed(2)}deg` : undefined, ['--i' as string]: index, ['--d' as string]: `${fresh ?? 0}ms` };
+  const style: CSSProperties = { left, top, zIndex: z, rotate: rot ? `${rot.toFixed(2)}deg` : undefined, ...(fan ? { transformOrigin: '50% 50%' } : {}), ['--i' as string]: index, ['--d' as string]: `${fresh ?? 0}ms` };
   return (
-    <button className={cls} style={style} data-hand-card={card.id} data-legal={legal ? 'true' : 'false'} data-selected={selected ? 'true' : 'false'} data-cover={cover ? 'true' : 'false'} aria-label={label} aria-pressed={selected} onClick={() => onTap(card)}>
+    <button className={cls} style={style} data-hand-card={card.id} data-rot={fan ? rot.toFixed(2) : undefined} data-legal={legal ? 'true' : 'false'} data-selected={selected ? 'true' : 'false'} data-cover={cover ? 'true' : 'false'} aria-label={label} aria-pressed={selected} onClick={() => onTap(card)}>
       <CardFace card={card} rules={view.rules} />
       {selected && order > 0 && (
         <span className="order" data-testid="order-badge">
@@ -254,6 +316,8 @@ export function Table() {
   const isDesk = useMedia('(min-width: 1024px)');
   const isTab = useMedia('(min-width: 601px)');
   const [vh, setVh] = useState(() => window.innerHeight);
+  const handsId = useHands();
+  const [below, setBelow] = useState(0); // how far the forearm may run below the hand zone (to the table's lower edge)
   useEffect(() => {
     const on = () => setVh(window.innerHeight);
     window.addEventListener('resize', on);
@@ -287,6 +351,25 @@ export function Table() {
     setHandW(el.clientWidth);
     return () => ro.disconnect();
   }, [!!view]);
+
+  // Warm the right hand's pictures so the first play does not pop in. Only the selected hand type is ever fetched.
+  useEffect(() => {
+    if (handsId === NO_HANDS || isReduced()) return;
+    for (const n of ['reach', 'reach-thumb', 'reach-shadow'] as const) new Image().src = handImage(handsId, n);
+  }, [handsId]);
+
+  // The forearm runs under the action buttons and is cut at the table's lower edge, so measure that distance.
+  useLayoutEffect(() => {
+    const el = handRef.current;
+    const table = el?.closest('.gt-table');
+    if (!el || !table) return;
+    const measure = () => setBelow(Math.max(0, Math.round(table.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom - 8)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(table);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [!!view, handsId]);
 
   // Desktop side panel: a running log of the presentation queue's feed lines (newest at the bottom).
   const feedId = feed?.id;
@@ -454,13 +537,24 @@ export function Table() {
   // phones fan the hand, which pushes the end cards outwards, so leave extra room at the sides
   const pad = isTab ? 8 : 18;
   const avail = Math.max(200, handW - pad * 2);
-  const cw = isDesk
-    ? Math.max(64, Math.min(100, Math.round(vh * 0.096)))
-    : isTab
-      ? Math.max(66, Math.min(100, Math.round(handW * 0.13)))
-      : Math.max(46, Math.min(78, Math.round(handW * 0.165)));
-  const ch = Math.round(cw * 1.565);
   const n = sorted.length;
+  // Virtual hands: the cards are held in a photographed fan. More cards than one fan can show legibly fall back to the
+  // classic layout (no hand) until the hand is small enough again.
+  const anc = anchorsFor(handsId);
+  const fan = handsId !== NO_HANDS && !spectator && n > 0 ? fanLayout(n, anc) : null;
+  const fanMode = !!fan && fan.fits;
+  const cw = fanMode
+    ? isDesk
+      ? Math.max(64, Math.min(112, Math.round(vh * 0.115)))
+      : isTab
+        ? Math.max(66, Math.min(112, Math.round(handW * 0.15)))
+        : Math.max(50, Math.min(80, Math.round(Math.min(handW * 0.225, vh * 0.092))))
+    : isDesk
+      ? Math.max(64, Math.min(100, Math.round(vh * 0.096)))
+      : isTab
+        ? Math.max(66, Math.min(100, Math.round(handW * 0.13)))
+        : Math.max(46, Math.min(78, Math.round(handW * 0.165)));
+  const ch = Math.round(cw * CARD_RATIO);
   const idealStep = cw * (isDesk ? 1.0 : isTab ? 0.92 : 0.9);
   const fit1 = n <= 1 ? idealStep : (avail - cw) / (n - 1);
   const minStep = cw * (isDesk ? 0.22 : 0.32);
@@ -474,7 +568,14 @@ export function Table() {
   // headroom above the cards: a selected card rises 22px and its order badge sits ~10px above that
   const lift = isDesk ? 42 : 38;
   const rowGap = Math.round(ch * 0.52);
-  const handH = lift + ch + (rows - 1) * rowGap + (arc ? Math.round(cw * 0.22) : 0) + 6;
+  const handH0 = lift + ch + (rows - 1) * rowGap + (arc ? Math.round(cw * 0.22) : 0) + 6;
+
+  // fan rig: the hand pictures scaled so the photo's card width equals the game's card width, all sharing one origin
+  const fanScale = cw / anc.cardW;
+  const fanExt = fanExtent(anc);
+  const rigTop = lift - fanExt.top * fanScale;
+  const rigLeft = handW / 2 - (anc.holdW / 2) * fanScale;
+  const handH = fanMode ? Math.round(lift + (fanExt.bottom - fanExt.top) * fanScale + 4) : handH0;
 
   const dealingCls = dealing ? 'dealing' : '';
   const others = (() => {
@@ -826,7 +927,50 @@ export function Table() {
                   <span>You joined while a hand was running. You can see the table, but not anyone's cards.</span>
                 </div>
               ) : (
-                <div className="hand-scroll" ref={handRef} data-anchor="hand">
+                <div className={`hand-scroll ${fanMode ? 'held' : ''}`} ref={handRef} data-anchor="hand" style={fanMode ? ({ height: handH, ['--below' as string]: `${Math.max(0, Math.min(below, Math.round(rigTop + anc.holdH * fanScale - handH)))}px` } as CSSProperties) : undefined}>
+                  {fanMode && fan ? (
+                    <div className="fan-stage">
+                      <div
+                        className="fan-rig"
+                        data-hands={handsId}
+                        style={{ left: rigLeft, top: rigTop, width: anc.holdW * fanScale, height: anc.holdH * fanScale, transformOrigin: `${anc.gripX * fanScale}px ${anc.gripY * fanScale}px` }}
+                      >
+                        <img className="fan-img shadow" src={handImage(handsId, 'hold-shadow')} alt="" draggable={false} />
+                        <img className="fan-img back" src={handImage(handsId, 'hold-back')} alt="" draggable={false} />
+                        <div className="hand" style={{ ['--cw' as string]: `${cw}px` } as CSSProperties} data-testid="hand" data-count={n}>
+                          {sorted.map((c, i) => {
+                            const fc = fan.cards[i];
+                            const isSel = sel.includes(c.id);
+                            const isLit = myTurn && lit.has(c.id);
+                            return (
+                              <HandCard
+                                key={c.id}
+                                card={c}
+                                index={i}
+                                left={fc.cx * fanScale - cw / 2}
+                                top={fc.cy * fanScale - ch / 2}
+                                rot={fc.rot}
+                                fan
+                                z={10 + i}
+                                legal={isLit}
+                                cover={isLit && coverMode && !isSel}
+                                dim={myTurn && !lit.has(c.id) && !isSel}
+                                selected={isSel}
+                                order={sel.indexOf(c.id) + 1}
+                                shake={shake?.id === c.id}
+                                hint={i < 10 ? String((i + 1) % 10) : ''}
+                                fresh={freshDelay[c.id]}
+                                dealing={dealing}
+                                view={view}
+                                onTap={tapCard}
+                              />
+                            );
+                          })}
+                        </div>
+                        <img className="fan-img thumb" src={handImage(handsId, 'hold-thumb')} alt="" draggable={false} />
+                      </div>
+                    </div>
+                  ) : (
                   <div className="hand" style={{ width: innerW, height: handH, ['--cw' as string]: `${cw}px` } as CSSProperties} data-testid="hand" data-count={n}>
                     {sorted.map((c, i) => {
                       const row = rows === 1 ? 0 : Math.floor(i / perRow);
@@ -863,6 +1007,7 @@ export function Table() {
                       );
                     })}
                   </div>
+                  )}
                 </div>
               )}
             </section>
