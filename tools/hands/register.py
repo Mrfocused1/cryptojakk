@@ -17,8 +17,10 @@ P = Path(__file__).resolve().parent / 'photos'
 def alpha(im):
     """hand+card coverage: the alpha channel times the green-screen key (either may be absent)"""
     a = np.asarray(im.convert('RGBA')).astype(np.float32) / 255
+    if a[..., 3].min() < 0.5:  # a real cut-out: its alpha is the answer (the hand itself may be green)
+        return a[..., 3]
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    return a[..., 3] * (1 - np.clip((g - np.maximum(r, b) - 0.06) / 0.22, 0, 1))
+    return 1 - np.clip((g - np.maximum(r, b) - 0.06) / 0.22, 0, 1)
 
 
 def warp(im, W, H, s, rot, tx, ty):

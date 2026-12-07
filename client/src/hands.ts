@@ -24,6 +24,10 @@ export const HAND_VARIANTS: HandVariant[] = [
   { id: 'skeleton', label: 'Skeleton' },
   { id: 'midas', label: 'Midas' },
   { id: 'scissor', label: 'Scissor' },
+  { id: 'brute', label: 'Brute' },
+  { id: 'toon', label: 'Toon' },
+  { id: 'armor', label: 'Armor' },
+  { id: 'iced', label: 'Iced' },
 ];
 
 export const NO_HANDS = 'none';

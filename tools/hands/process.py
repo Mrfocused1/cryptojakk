@@ -72,6 +72,7 @@ DEFAULTS = {
     'front_mask': None,
     'front_open': 0,
     'from_empty': False,
+    'use_alpha': False,
     'reach_top_fade': 0,
     'reach_clip_poly': None,
     'back_behind_cards': 0,
@@ -90,6 +91,13 @@ def load(p):
             bg.alpha_composite(im)
             im = bg
     return np.asarray(im.convert('RGB')).astype(np.float32) / 255
+
+
+def load_rgba(p):
+    """a cut-out PNG as (rgb, alpha); rgb is zeroed where fully transparent (generators leave glow colours there)"""
+    a = np.asarray(Image.open(p).convert('RGBA')).astype(np.float32) / 255
+    al = a[..., 3]
+    return a[..., :3] * (al > 0.01)[..., None], al
 
 
 def key(a):
@@ -125,6 +133,25 @@ def paper_mask(a, grow=2):
     m = ndi.binary_dilation(m, iterations=16, mask=paper | ndi.binary_dilation(m, iterations=1))  # regrow over paper
     m = ndi.binary_fill_holes(ndi.binary_closing(m, iterations=8))  # the grey edge lines between fanned cards
     return ndi.binary_dilation(m, iterations=grow)
+
+
+def outlined_cards(a, near, reach=10):
+    """cartoon cards on a white hand: the white areas the ink lines enclose that lie mostly on the template's cards
+    (near), plus the ink around them that is not the hand's own outline (ink within reach px of the hand's white)"""
+    sat, mx = whiteness(a)
+    white = (sat < 0.12) & (mx > 0.75)
+    lab, n = ndi.label(white)
+    if not n:
+        return near
+    idx = np.arange(1, n + 1)
+    size = ndi.sum(white, lab, idx)
+    on = ndi.sum(white & near, lab, idx)
+    m = np.isin(lab, idx[(on > 0.6 * size) & (size > 300)])
+    hand = white & ~m
+    d_card = ndi.distance_transform_edt(~m)
+    d_hand = ndi.distance_transform_edt(~hand)
+    ink = ~white
+    return m | (ink & (d_card <= reach) & (d_hand > reach))
 
 
 def card_mask(a, rect=None, grow=2):
@@ -209,6 +236,14 @@ def process(vid):
     ac_rgb = load(src / 'hold-cards.png')
     e, ae = key(ae_rgb)
     c, ac = key(ac_rgb)
+    if cfg['use_alpha']:  # cut-out PNGs of a hand that is itself green: trust the alpha, never key
+        e2, ae2 = load_rgba(src / 'hold-empty.png')
+        r_, g_, b_ = e2[..., 0], e2[..., 1], e2[..., 2]
+        screen = ((g_ > 0.6) & (r_ < 0.12) & (b_ < 0.12) & (ae2 > 0.5)).mean()  # pure chroma green, not a green hand
+        if screen < 0.02:  # a true cut-out; a generated green-screen empty hand keeps its key
+            e, ae, ae_rgb = e2, ae2, e2
+        c, ac = load_rgba(src / 'hold-cards.png')
+        ac_rgb = c
     H, W = ae.shape
     size = (cfg['hold_width'], round(H * cfg['hold_width'] / W))
     sc = size[0] / W
@@ -235,7 +270,9 @@ def process(vid):
     tmpl = PHOTOS / cfg['cards_from'] if cfg['cards_from'] else None
     if tmpl:
         cards = card_mask(load(tmpl / 'hold-cards.png'), grow=3)
-        if cfg['own_cards'] == 'paper':  # silver parts on the hand: find the cards by shape as well as colour
+        if cfg['own_cards'] == 'outlined':
+            cards = outlined_cards(ac_rgb, ndi.binary_dilation(cards, iterations=6))
+        elif cfg['own_cards'] == 'paper':  # silver parts on the hand: find the cards by shape as well as colour
             cards = paper_mask(ac_rgb)
         elif cfg['own_cards']:  # hand never white (bone, skin): use this photo's own cards, which sit a few px off the
             cards = card_mask(ac_rgb, grow=3)  # template's (whose thumb is smaller than a generated one)
@@ -290,6 +327,9 @@ def process(vid):
     # ---------------------------------------------------------------- reach
     r_rgb = load(src / 'reach.png')
     a, al = key(r_rgb)
+    if cfg['use_alpha']:
+        a, al = load_rgba(src / 'reach.png')
+        r_rgb = a
     H2, W2 = al.shape
     w = card_mask(load(tmpl / 'reach.png') if tmpl else r_rgb, rect=cfg['card_rect'], grow=2)
     if tmpl and cfg['reach_own_card']:  # generated hands drift a few px: also cut whitish card-edge pixels just outside it
@@ -297,7 +337,9 @@ def process(vid):
         near = ndi.binary_dilation(w, iterations=cfg['reach_own_card']) & ~ndi.binary_erosion(w, iterations=2)
         thumb = poly_mask((H2, W2), cfg['reach_thumb_poly'], 0) > 0.5
         w = w | (near & ~thumb & (sat < 0.12) & (mx > 0.55))
-    if tmpl and cfg['own_cards'] == 'paper':  # registered to the template card: cut only its own (blades on it stay)
+    if tmpl and cfg['own_cards'] == 'outlined':
+        w = outlined_cards(r_rgb, ndi.binary_dilation(w, iterations=6))
+    elif tmpl and cfg['own_cards'] == 'paper':  # registered to the template card: cut only its own (blades on it stay)
         w = paper_mask(r_rgb)
     elif tmpl and cfg['own_cards']:
         w = w | card_mask(r_rgb, grow=3)
