@@ -1,0 +1,4 @@
+{ "cards_from": "tan-m", "own_cards": "paper", "from_empty": true, "front_feather": 2,
+  "front_poly": [[772,386],[826,424],[504,880],[1199,880],[1199,1312],[0,1312],[0,880],[376,880]],
+  "reach_thumb_poly": [[330,62],[690,62],[690,760],[330,760]], "reach_thumb_feather": 2, "reach_top_fade": 70,
+  "reach_clip_poly": [[637,0],[780,0],[780,446],[637,446]] }

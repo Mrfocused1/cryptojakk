@@ -15,11 +15,10 @@ P = Path(__file__).resolve().parent / 'photos'
 
 
 def alpha(im):
+    """hand+card coverage: the alpha channel times the green-screen key (either may be absent)"""
     a = np.asarray(im.convert('RGBA')).astype(np.float32) / 255
-    if a[..., 3].min() < 0.5:
-        return a[..., 3]
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    return 1 - np.clip((g - np.maximum(r, b) - 0.06) / 0.22, 0, 1)
+    return a[..., 3] * (1 - np.clip((g - np.maximum(r, b) - 0.06) / 0.22, 0, 1))
 
 
 def warp(im, W, H, s, rot, tx, ty):
@@ -37,13 +36,21 @@ def on_green(im):
     return np.asarray(bg.convert('RGB')).astype(np.float32) / 255
 
 
-def fit_cards(d):
-    """warp hold-cards-raw.png so its five cards land on the Tan template's cards"""
-    tim = Image.open(P / 'tan-m' / 'hold-cards.png')
+def fit_cards(d, name='hold-cards'):
+    """warp <name>-raw.png so its card(s) land on the Tan template's cards"""
+    tim = Image.open(P / 'tan-m' / f'{name}.png')
     W, H = tim.size
     ref = card_mask(np.asarray(tim.convert('RGB')).astype(np.float32) / 255, grow=0)
-    raw = Image.open(d / 'hold-cards-raw.png').convert('RGBA')
-    src = card_mask(on_green(raw), grow=0)
+    raw = Image.open(d / f'{name}-raw.png').convert('RGBA')
+    g = on_green(raw)
+    mxa, mna = g.max(-1), g.min(-1)
+    src = ((mxa - mna) / (mxa + 1e-6) < 0.06) & (mxa > 0.86)  # paper-white only: brushed silver/chrome stays out
+    src = ndi.binary_opening(src, iterations=15)  # also drops silver blades lying on or beside the cards
+    lab, n = ndi.label(src)
+    if n:
+        sz = ndi.sum(src, lab, range(1, n + 1))
+        src = np.isin(lab, [i + 1 for i, v in enumerate(sz) if v > 4000])
+    src = ndi.binary_fill_holes(src)
     ys, xs = np.nonzero(ref); ry, rx = np.nonzero(src)
     s0 = (np.ptp(xs) + np.ptp(ys)) / (np.ptp(rx) + np.ptp(ry))
     k = 4
@@ -56,10 +63,20 @@ def fit_cards(d):
         return 1 - (w * refs).sum() / np.maximum(w, refs).sum()
 
     x0 = [s0, 0.0, xs.mean() - s0 * rx.mean(), ys.mean() - s0 * ry.mean()]
-    r = optimize.minimize(loss, x0, method='Powell', options=dict(xtol=1e-3, ftol=1e-6, maxiter=6000))
+    print(f'cards: start scale {s0:.3f}')
+    bounds = [(s0 * 0.7, s0 * 1.4), (-0.4, 0.4), (x0[2] - W * 0.4, x0[2] + W * 0.4), (x0[3] - H * 0.4, x0[3] + H * 0.4)]
+    r = optimize.minimize(loss, x0, method='Powell', bounds=bounds, options=dict(xtol=1e-3, ftol=1e-6, maxiter=6000))
     s, rot, tx, ty = r.x
-    warp(raw, W, H, s, rot, tx, ty).save(d / 'hold-cards.png')
-    print(f'cards: scale {s:.4f} rot {np.degrees(rot):.2f} deg t ({tx:.1f},{ty:.1f})  card IoU {1 - r.fun:.3f}')
+    out = warp(raw, W, H, s, rot, tx, ty)
+    if name == 'reach':  # a shrunk arm stops short of the bottom: continue its last full row down (the game fades it)
+        a = np.asarray(out).copy()
+        rows = np.nonzero(a[..., 3].max(1) > 200)[0]
+        last = rows.max() - 14  # skip the soft resampled edge rows
+        k = a.shape[0] - last
+        a[last:] = a[last - k:last][::-1]  # mirror the sleeve above the cut: texture runs on, the game fades it
+        out = Image.fromarray(a)
+    out.save(d / f'{name}.png')
+    print(f'{name}: scale {s:.4f} rot {np.degrees(rot):.2f} deg t ({tx:.1f},{ty:.1f})  card IoU {1 - r.fun:.3f}')
     return (s, rot, tx, ty), raw.size
 
 
@@ -71,6 +88,8 @@ def main(v):
     if (d / 'hold-cards-raw.png').exists():
         t, size = fit_cards(d)
         starts.append((t, size))
+    if (d / 'reach-raw.png').exists():
+        fit_cards(d, 'reach')
     raw = d / 'hold-empty-raw.png'
     if not raw.exists():
         (d / 'hold-empty.png').rename(raw)

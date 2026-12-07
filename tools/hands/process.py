@@ -71,6 +71,10 @@ DEFAULTS = {
     'clip_poly': None,
     'front_mask': None,
     'front_open': 0,
+    'from_empty': False,
+    'reach_top_fade': 0,
+    'reach_clip_poly': None,
+    'back_behind_cards': 0,
     'front_min_lum': 0,
     'own_cards': False,  # also cut the photo's own white cards (only for hands that are never white)
     'reach_own_card': 0,  # grow (px) of the photo's own reach card cut, for generated hands that drift
@@ -108,6 +112,21 @@ def whiteness(a):
     return sat, mxa
 
 
+def paper_mask(a, grow=2):
+    """the blank cards only, for hands with silver parts: paper is brighter (>0.89) than brushed silver and comes in
+    wide shapes, so thin bright highlights drop out; a blade lying on a card stays out of the mask"""
+    sat, mx = whiteness(a)
+    paper = (sat < 0.08) & (mx > 0.89)
+    m = ndi.binary_opening(paper, iterations=15)
+    lab, n = ndi.label(m)
+    if n:
+        sizes = ndi.sum(m, lab, range(1, n + 1))
+        m = np.isin(lab, [i + 1 for i, v in enumerate(sizes) if v > 4000])
+    m = ndi.binary_dilation(m, iterations=16, mask=paper | ndi.binary_dilation(m, iterations=1))  # regrow over paper
+    m = ndi.binary_fill_holes(ndi.binary_closing(m, iterations=8))  # the grey edge lines between fanned cards
+    return ndi.binary_dilation(m, iterations=grow)
+
+
 def card_mask(a, rect=None, grow=2):
     """the blank white card(s): low-saturation bright pixels, grown a little into whitish edge pixels only"""
     sat, mx = whiteness(a)
@@ -124,6 +143,8 @@ def card_mask(a, rect=None, grow=2):
     white = ndi.binary_fill_holes(white)
     # grow only into pixels that are not clearly skin, so the thumb edge is never eaten
     skin = (sat > 0.16) & (a[..., 0] > a[..., 2])
+    if grow < 1:  # scipy dilates until nothing changes when iterations < 1
+        return white
     grown = ndi.binary_dilation(white, iterations=grow) & ~skin
     return white | grown
 
@@ -214,7 +235,9 @@ def process(vid):
     tmpl = PHOTOS / cfg['cards_from'] if cfg['cards_from'] else None
     if tmpl:
         cards = card_mask(load(tmpl / 'hold-cards.png'), grow=3)
-        if cfg['own_cards']:  # hand never white (bone, skin): use this photo's own cards, which sit a few px off the
+        if cfg['own_cards'] == 'paper':  # silver parts on the hand: find the cards by shape as well as colour
+            cards = paper_mask(ac_rgb)
+        elif cfg['own_cards']:  # hand never white (bone, skin): use this photo's own cards, which sit a few px off the
             cards = card_mask(ac_rgb, grow=3)  # template's (whose thumb is smaller than a generated one)
         vis = ndi.binary_fill_holes((ac > 0.5) & ~cards)
         front = ndi.binary_erosion(vis, iterations=1)
@@ -234,10 +257,18 @@ def process(vid):
             pm = poly_mask((H, W), cfg['front_poly'], cfg['front_feather'])
         thumb_alpha = ndi.gaussian_filter(front.astype(np.float32), 1.0) * pm
         thumb_col = c
+        if cfg['from_empty']:  # empty hand in the very same pose: take every pixel from it (no card edges come along)
+            region = ndi.gaussian_filter(ndi.binary_dilation(front, iterations=6).astype(np.float32), 1.0)
+            thumb_alpha = ae * region * pm
+            thumb_col = e
         # hold-back: hold-cards wherever the hand shows there, hold-empty only behind the photo's cards
-        wv = ndi.gaussian_filter(ndi.binary_erosion(vis, iterations=3).astype(np.float32), 1.5)[..., None]
-        e = c * wv + e * (1 - wv)
-        ae = np.maximum(ae, ac * vis)
+        if not cfg['from_empty']:
+            wv = ndi.gaussian_filter(ndi.binary_erosion(vis, iterations=3).astype(np.float32), 1.5)[..., None]
+            e = c * wv + e * (1 - wv)
+            ae = np.maximum(ae, ac * vis)
+        if cfg['back_behind_cards']:  # generated empty hand in another pose: keep it only where the photo's cards hid it
+            behind = vis | ndi.binary_dilation(cards, iterations=cfg['back_behind_cards'])
+            ae = ae * ndi.gaussian_filter(behind.astype(np.float32), 1.0)
         if cfg['clip_poly']:  # trim bits of the photo's grip (fingertips curled under its cards) that hang out in game
             keep = 1 - poly_mask((H, W), cfg['clip_poly'], 2)
             ae = ae * keep
@@ -266,9 +297,13 @@ def process(vid):
         near = ndi.binary_dilation(w, iterations=cfg['reach_own_card']) & ~ndi.binary_erosion(w, iterations=2)
         thumb = poly_mask((H2, W2), cfg['reach_thumb_poly'], 0) > 0.5
         w = w | (near & ~thumb & (sat < 0.12) & (mx > 0.55))
-    if tmpl and cfg['own_cards']:
+    if tmpl and cfg['own_cards'] == 'paper':  # registered to the template card: cut only its own (blades on it stay)
+        w = paper_mask(r_rgb)
+    elif tmpl and cfg['own_cards']:
         w = w | card_mask(r_rgb, grow=3)
     skin = al * (~w)
+    if cfg['reach_clip_poly']:  # trim a generated card's edge that overhangs the template card
+        skin = skin * (1 - poly_mask((H2, W2), cfg['reach_clip_poly'], 1))
     if tmpl and cfg['reach_own_card']:  # drop stray card-edge slivers that are not attached to the hand
         lab, n = ndi.label(skin > 0.1)
         if n > 1:
@@ -278,6 +313,9 @@ def process(vid):
     fade = np.ones(H2, np.float32)
     n = round(H2 * cfg['reach_fade'])
     fade[H2 - n:] = np.linspace(1, 0, n) ** 1.3
+    if cfg['reach_top_fade']:  # parts above the card that run off the top of the frame fade out instead of cutting
+        n2 = cfg['reach_top_fade']
+        fade[:n2] = np.minimum(fade[:n2], np.linspace(0, 1, n2) ** 1.5)
     skin = skin * fade[:, None]
     size2 = (cfg['reach_width'], round(H2 * cfg['reach_width'] / W2))
     save(to_rgba(a, skin).resize(size2, Image.LANCZOS), out / 'reach.webp', q)
