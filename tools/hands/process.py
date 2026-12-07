@@ -20,8 +20,9 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as ndi
+from scipy.spatial import ConvexHull
 
 def _selftest():
     """numpy 2.2 on Python 3.14 can corrupt `x - y` / `x + c` temporaries (in-place elision bug); refuse to run there."""
@@ -70,8 +71,16 @@ DEFAULTS = {
     'front_feather': 3,
     'clip_poly': None,
     'front_mask': None,
+    'front_grow': 0,
+    'front_grow_from': 0,
+    'front_add_poly': None,
+    'front_grow_under': 60,
+    'front_ink': 0,
     'front_open': 0,
     'from_empty': False,
+    'back_from_empty': False,
+    'back_open': 0,
+    'front_no_paper': 0,
     'use_alpha': False,
     'reach_top_fade': 0,
     'reach_clip_poly': None,
@@ -285,11 +294,45 @@ def process(vid):
                 sizes = ndi.sum(lit, lab, range(1, n + 1))
                 lit = lab == (int(np.argmax(sizes)) + 1)
             front = front & ndi.binary_fill_holes(lit)
+        if cfg['front_no_paper']:  # card flecks the paper mask missed (shadowed paper between cards) must not ride on the thumb
+            paper = np.median(c[ndi.binary_erosion(cards, iterations=8)], axis=0)  # the photo's own paper colour, shaded paper included
+            near = (np.abs(c - paper).max(-1) < cfg['front_no_paper']) | ((np.abs(c - c.mean(-1, keepdims=True)).max(-1) < 0.04) & (c.mean(-1) > 0.6))
+            scrap = ndi.binary_dilation(near & ndi.binary_dilation(cards, iterations=40), iterations=2)
+            front = ndi.binary_opening(front & ~scrap, iterations=2)
         if cfg['front_open']:  # shave thin slivers (shadow between card edges) off the front layer
             front = ndi.binary_opening(front, iterations=cfg['front_open'])
         if cfg['front_mask']:  # drawn in Affinity (photos/<id>/*.af), exported as a white-on-transparent PNG
             fm = Image.open(PHOTOS / vid / cfg['front_mask']).convert('RGBA').getchannel('A')
             pm = np.asarray(fm.filter(ImageFilter.GaussianBlur(cfg['front_feather']))).astype(np.float32) / 255
+            if cfg['front_grow']:  # a shared mask follows a slim thumb: let it reach out over a fatter one's upper-left side
+                m = np.asarray(fm) > 128
+                edge = np.argwhere(cards & ~ndi.binary_erosion(cards))[::7]
+                hull = Image.new('L', (W, H), 0)
+                ImageDraw.Draw(hull).polygon([(int(x), int(y)) for y, x in edge[ConvexHull(edge).vertices]], fill=1)
+                yy, xx = np.mgrid[:H, :W]
+                (bx, by), (tx, ty) = (250, 850), (685, 625)  # thumb axis, base to tip (template px)
+                upper = (tx - bx) * (yy - by) - (ty - by) * (xx - bx) < 0
+                over = np.zeros_like(cards)  # a card lies just up-left of the pixel: it is thumb lying on the fan, not a finger beside it
+                for k in range(2, 100, 2):
+                    over |= np.roll(cards, (int(round(0.89 * k)), int(round(0.46 * k))), (0, 1))
+                along = ((xx - bx) * (tx - bx) + (yy - by) * (ty - by)) / np.hypot(tx - bx, ty - by)  # px along the axis from the base
+                strip = (along >= cfg['front_grow_from']) & front & over & ~m & ndi.binary_dilation(m, iterations=cfg['front_grow']) & (np.asarray(hull) > 0) & upper
+                under = np.zeros_like(cards)  # same on the lower side: a card just down-right means thumb on the fan, not a fingertip below it
+                for k in range(2, cfg['front_grow_under'], 2):
+                    under |= np.roll(cards, (-int(round(0.89 * k)), -int(round(0.46 * k))), (0, 1))
+                strip |= (along >= cfg['front_grow_from']) & front & under & ~m & ndi.binary_dilation(m, iterations=cfg['front_grow']) & (np.asarray(hull) > 0) & ~upper
+                lab, n = ndi.label(strip)
+                if n:
+                    sizes = ndi.sum(strip, lab, range(1, n + 1))
+                    strip = np.isin(lab, 1 + np.flatnonzero(sizes > 150))
+                grown = m | ndi.binary_opening(m | strip, iterations=9)  # opened with the mask, so a thin outline band stays and spikes go
+                if cfg['front_add_poly']:  # a stretch of thumb edge no rule reaches (beside a finger, not a card)
+                    grown |= front & (poly_mask((H, W), cfg['front_add_poly'], 0) > 0.5)
+                pm = np.maximum(pm, ndi.gaussian_filter(grown.astype(np.float32), cfg['front_feather']))
+                if cfg['front_ink']:  # cartoon: the art's outline thins to nothing where the thumb lies on the cards; ink that edge
+                    rim = ndi.binary_dilation(cards, iterations=cfg['front_ink'] + 2) | ~ndi.binary_erosion(grown, iterations=cfg['front_ink'] + 1)
+                    band = ndi.gaussian_filter((front & grown & upper & (along >= cfg['front_grow_from']) & rim).astype(np.float32), 0.8)[..., None]
+                    c = c * (1 - band) + 0.03 * band
         elif cfg['front_poly']:
             pm = poly_mask((H, W), cfg['front_poly'], cfg['front_feather'])
         thumb_alpha = ndi.gaussian_filter(front.astype(np.float32), 1.0) * pm
@@ -299,10 +342,13 @@ def process(vid):
             thumb_alpha = ae * region * pm
             thumb_col = e
         # hold-back: hold-cards wherever the hand shows there, hold-empty only behind the photo's cards
-        if not cfg['from_empty']:
-            wv = ndi.gaussian_filter(ndi.binary_erosion(vis, iterations=3).astype(np.float32), 1.5)[..., None]
+        if not cfg['from_empty'] and not cfg['back_from_empty']:
+            visb = ndi.binary_opening(vis, iterations=cfg['back_open']) if cfg['back_open'] else vis  # drop stray card ink lines
+            if cfg['front_no_paper']:
+                visb = ndi.binary_opening(visb & ~scrap, iterations=2)
+            wv = ndi.gaussian_filter(ndi.binary_erosion(visb, iterations=3).astype(np.float32), 1.5)[..., None]
             e = c * wv + e * (1 - wv)
-            ae = np.maximum(ae, ac * vis)
+            ae = np.maximum(ae, ac * visb)
         if cfg['back_behind_cards']:  # generated empty hand in another pose: keep it only where the photo's cards hid it
             behind = vis | ndi.binary_dilation(cards, iterations=cfg['back_behind_cards'])
             ae = ae * ndi.gaussian_filter(behind.astype(np.float32), 1.0)

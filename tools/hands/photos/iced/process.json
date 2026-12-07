@@ -1,1 +1,1 @@
-{ "cards_from": "tan-m", "use_alpha": true, "own_cards": "paper", "from_empty": true, "front_feather": 2, "front_mask": "front-mask.png", "reach_own_card": 8 }
+{ "cards_from": "tan-m", "use_alpha": true, "own_cards": "paper", "front_feather": 2, "front_mask": "front-mask.png", "reach_own_card": 8, "front_grow": 60, "front_no_paper": 0.12 }

@@ -1,1 +1,1 @@
-{ "cards_from": "tan-m", "front_feather": 2, "front_mask": "front-mask.png", "reach_own_card": 8 }
+{ "cards_from": "tan-m", "front_feather": 2, "front_mask": "front-mask.png", "reach_own_card": 8, "own_cards": true, "front_grow": 60, "front_grow_from": 245 }
