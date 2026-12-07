@@ -25,6 +25,7 @@ export type HandFx = 'digital';
 export const HAND_VARIANTS: HandVariant[] = [
   { id: 'tan-m', label: 'Tan' },
   { id: 'digital', label: 'Digital', fx: 'digital' },
+  { id: 'diamond', label: 'Diamond' },
 ];
 
 export function handFx(id: string): HandFx | undefined {
