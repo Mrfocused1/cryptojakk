@@ -1,5 +1,7 @@
-"""Align a mis-sized hold-empty.png to hold-cards.png (similarity transform fitted on the hand outside the cards).
-usage: register.py <variant>   (keeps the original as hold-empty-raw.png; alpha PNGs or green-screen photos)"""
+"""Align generated hand images to the Tan template.
+1. if hold-cards.png is not template-sized (or hold-cards-raw.png exists), fit it to the Tan cards (similarity on the card masks)
+2. fit hold-empty.png to hold-cards.png on the hand outside the cards
+usage: register.py <variant>   (keeps the originals as *-raw.png; alpha PNGs or green-screen photos)"""
 import sys
 from pathlib import Path
 import numpy as np
@@ -28,8 +30,47 @@ def warp(im, W, H, s, rot, tx, ty):
     return im.transform((W, H), Image.AFFINE, inv, resample=Image.BICUBIC)
 
 
+def on_green(im):
+    im = im.convert('RGBA')
+    bg = Image.new('RGBA', im.size, (0, 208, 0, 255))
+    bg.alpha_composite(im)
+    return np.asarray(bg.convert('RGB')).astype(np.float32) / 255
+
+
+def fit_cards(d):
+    """warp hold-cards-raw.png so its five cards land on the Tan template's cards"""
+    tim = Image.open(P / 'tan-m' / 'hold-cards.png')
+    W, H = tim.size
+    ref = card_mask(np.asarray(tim.convert('RGB')).astype(np.float32) / 255, grow=0)
+    raw = Image.open(d / 'hold-cards-raw.png').convert('RGBA')
+    src = card_mask(on_green(raw), grow=0)
+    ys, xs = np.nonzero(ref); ry, rx = np.nonzero(src)
+    s0 = (np.ptp(xs) + np.ptp(ys)) / (np.ptp(rx) + np.ptp(ry))
+    k = 4
+    refs = ref[::k, ::k].astype(np.float32)
+    sm = Image.fromarray(src.astype(np.uint8) * 255)
+
+    def loss(p):
+        s, rot, tx, ty = p
+        w = np.asarray(warp(sm, W, H, s, rot, tx, ty).resize(refs.shape[::-1])) / 255.0
+        return 1 - (w * refs).sum() / np.maximum(w, refs).sum()
+
+    x0 = [s0, 0.0, xs.mean() - s0 * rx.mean(), ys.mean() - s0 * ry.mean()]
+    r = optimize.minimize(loss, x0, method='Powell', options=dict(xtol=1e-3, ftol=1e-6, maxiter=6000))
+    s, rot, tx, ty = r.x
+    warp(raw, W, H, s, rot, tx, ty).save(d / 'hold-cards.png')
+    print(f'cards: scale {s:.4f} rot {np.degrees(rot):.2f} deg t ({tx:.1f},{ty:.1f})  card IoU {1 - r.fun:.3f}')
+    return (s, rot, tx, ty), raw.size
+
+
 def main(v):
     d = P / v
+    if not (d / 'hold-cards-raw.png').exists() and Image.open(d / 'hold-cards.png').size != Image.open(P / 'tan-m' / 'hold-cards.png').size:
+        (d / 'hold-cards.png').rename(d / 'hold-cards-raw.png')
+    starts = []
+    if (d / 'hold-cards-raw.png').exists():
+        t, size = fit_cards(d)
+        starts.append((t, size))
     raw = d / 'hold-empty-raw.png'
     if not raw.exists():
         (d / 'hold-empty.png').rename(raw)
@@ -54,13 +95,15 @@ def main(v):
 
     # start: match bounding boxes of the forearm-bottom region
     s0 = H / emp.height
-    best = None
+    x0s = [list(t) for t, size in starts if size == emp.size]  # same framing as the raw hold-cards: start from its fit
     for s in (s0 * 0.95, s0, s0 * 1.05, 1.0):
         for tx in (0, (W - emp.width * s) / 2):
-            r = optimize.minimize(loss, [s, 0.0, tx, H - emp.height * s], method='Powell',
-                                  options=dict(xtol=1e-3, ftol=1e-5, maxiter=4000))
-            if best is None or r.fun < best.fun:
-                best = r
+            x0s.append([s, 0.0, tx, H - emp.height * s])
+    best = None
+    for x0 in x0s:
+        r = optimize.minimize(loss, x0, method='Powell', options=dict(xtol=1e-3, ftol=1e-5, maxiter=4000))
+        if best is None or r.fun < best.fun:
+            best = r
     s, rot, tx, ty = best.x
     out = warp(emp, W, H, s, rot, tx, ty)
     out.save(d / 'hold-empty.png')

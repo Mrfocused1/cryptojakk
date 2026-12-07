@@ -70,6 +70,9 @@ DEFAULTS = {
     'front_feather': 3,
     'clip_poly': None,
     'front_mask': None,
+    'front_open': 0,
+    'front_min_lum': 0,
+    'own_cards': False,  # also cut the photo's own white cards (only for hands that are never white)
     'reach_own_card': 0,  # grow (px) of the photo's own reach card cut, for generated hands that drift
 }
 
@@ -211,8 +214,19 @@ def process(vid):
     tmpl = PHOTOS / cfg['cards_from'] if cfg['cards_from'] else None
     if tmpl:
         cards = card_mask(load(tmpl / 'hold-cards.png'), grow=3)
+        if cfg['own_cards']:  # hand never white (bone, skin): use this photo's own cards, which sit a few px off the
+            cards = card_mask(ac_rgb, grow=3)  # template's (whose thumb is smaller than a generated one)
         vis = ndi.binary_fill_holes((ac > 0.5) & ~cards)
         front = ndi.binary_erosion(vis, iterations=1)
+        if cfg['front_min_lum']:  # drop deep shadow (the palm seen past the card edge), keep the lit thumb in one piece
+            lit = front & (c.max(-1) > cfg['front_min_lum'])
+            lab, n = ndi.label(lit)
+            if n:
+                sizes = ndi.sum(lit, lab, range(1, n + 1))
+                lit = lab == (int(np.argmax(sizes)) + 1)
+            front = front & ndi.binary_fill_holes(lit)
+        if cfg['front_open']:  # shave thin slivers (shadow between card edges) off the front layer
+            front = ndi.binary_opening(front, iterations=cfg['front_open'])
         if cfg['front_mask']:  # drawn in Affinity (photos/<id>/*.af), exported as a white-on-transparent PNG
             fm = Image.open(PHOTOS / vid / cfg['front_mask']).convert('RGBA').getchannel('A')
             pm = np.asarray(fm.filter(ImageFilter.GaussianBlur(cfg['front_feather']))).astype(np.float32) / 255
@@ -252,6 +266,8 @@ def process(vid):
         near = ndi.binary_dilation(w, iterations=cfg['reach_own_card']) & ~ndi.binary_erosion(w, iterations=2)
         thumb = poly_mask((H2, W2), cfg['reach_thumb_poly'], 0) > 0.5
         w = w | (near & ~thumb & (sat < 0.12) & (mx > 0.55))
+    if tmpl and cfg['own_cards']:
+        w = w | card_mask(r_rgb, grow=3)
     skin = al * (~w)
     if tmpl and cfg['reach_own_card']:  # drop stray card-edge slivers that are not attached to the hand
         lab, n = ndi.label(skin > 0.1)
