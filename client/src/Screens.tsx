@@ -9,7 +9,7 @@ import { LogoLoader } from './Loading';
 import { clearJoinError, createFriendsRoom, ensureMultiplayer, joinCode, playAI, playNow, retryMultiplayer, setIdentity, toast, useApp } from './store';
 import { setMuted, unlockAudio } from './sound';
 import { isReduced, setReduce, useReduce } from './prefs';
-import { HandPicker } from './HandPicker';
+import { HandPicker, HandsSection } from './HandPicker';
 import { OptionsEditor } from './Options';
 
 const card = (id: string): Card => ({ id, rank: id.slice(0, -1) as Card['rank'], suit: id.slice(-1) as Card['suit'] });
@@ -226,6 +226,7 @@ export function Landing() {
             <Panel icon="users" art="users" title="Play Friends" text="Private room for 2 to 6, share a link" onClick={() => navigate('/friends')} testid="play-friends" lock />
             <Panel icon="hash" art="hash" title="Join with Code" text="Got a five-letter room code?" onClick={() => navigate('/friends')} />
           </div>
+          <HandsSection />
           <button className="pill secondary" data-testid="how-to-play" onClick={() => navigate('/how-to-play')}>
             <Icon name="help" /> How to Play
           </button>
@@ -623,6 +624,7 @@ export function PlayAI() {
           />
           <p className="opt-note">The turn timer is for friends rooms. CPU players play at their own pace.</p>
         </section>
+        <HandsSection />
         <div className="sticky-cta">
           <button
             className="pill primary big wide"

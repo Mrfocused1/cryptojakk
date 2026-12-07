@@ -22,7 +22,8 @@ import { causeText, openingNote, previewFor } from './describe';
 import { act, leaveRoom, useApp, type ClientTimer, type Flight, type Reach } from './store';
 import { removeFlight, removeReach } from './fx';
 import { isReduced, useHands } from './prefs';
-import { CARD_RATIO, NO_HANDS, anchorsFor, fanExtent, fanLayout, handImage } from './hands';
+import { CARD_RATIO, NO_HANDS, anchorsFor, fanExtent, fanLayout, handFx, handImage } from './hands';
+import { HandFx } from './HandFx';
 import { playSfx, unlockAudio } from './sound';
 
 const RANK_ORDER = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -100,15 +101,20 @@ function ReachEl({ r, part }: { r: Reach; part: 'back' | 'front' }) {
   const img = (name: 'reach' | 'reach-thumb' | 'reach-shadow', cls: string) => (
     <img className={`reach-img ${cls}`} src={handImage(r.variant, name)} alt="" draggable={false} style={{ left: -a.reachCardX * k, top: -a.reachCardY * k, width: a.reachW * k }} />
   );
+  const box: CSSProperties = { left: -a.reachCardX * k, top: -a.reachCardY * k, width: a.reachW * k, height: a.reachH * k };
   return (
-    <div ref={ref} className={`reach ${part}`} style={style} aria-hidden="true">
+    <div ref={ref} className={`reach ${part}`} style={style} data-fx={handFx(r.variant)} aria-hidden="true">
       {part === 'back' ? (
         <>
           {img('reach-shadow', 'shadow')}
           {img('reach', 'hand')}
+          <HandFx id={r.variant} layer="reach" className="reach-fx" style={box} />
         </>
       ) : (
-        img('reach-thumb', 'thumb')
+        <>
+          {img('reach-thumb', 'thumb')}
+          <HandFx id={r.variant} layer="reach-thumb" className="reach-fx" style={box} />
+        </>
       )}
     </div>
   );
@@ -356,6 +362,7 @@ export function Table() {
   useEffect(() => {
     if (handsId === NO_HANDS || isReduced()) return;
     for (const n of ['reach', 'reach-thumb', 'reach-shadow'] as const) new Image().src = handImage(handsId, n);
+    if (handFx(handsId)) for (const n of ['reach-glow', 'reach-thumb-glow'] as const) new Image().src = handImage(handsId, n);
   }, [handsId]);
 
   // The forearm runs under the action buttons and is cut at the table's lower edge, so measure that distance.
@@ -933,10 +940,12 @@ export function Table() {
                       <div
                         className="fan-rig"
                         data-hands={handsId}
+                        data-fx={handFx(handsId)}
                         style={{ left: rigLeft, top: rigTop, width: anc.holdW * fanScale, height: anc.holdH * fanScale, transformOrigin: `${anc.gripX * fanScale}px ${anc.gripY * fanScale}px` }}
                       >
                         <img className="fan-img shadow" src={handImage(handsId, 'hold-shadow')} alt="" draggable={false} />
                         <img className="fan-img back" src={handImage(handsId, 'hold-back')} alt="" draggable={false} />
+                        <HandFx id={handsId} layer="hold-back" className="fan-fx back" />
                         <div className="hand" style={{ ['--cw' as string]: `${cw}px` } as CSSProperties} data-testid="hand" data-count={n}>
                           {sorted.map((c, i) => {
                             const fc = fan.cards[i];
@@ -968,6 +977,7 @@ export function Table() {
                           })}
                         </div>
                         <img className="fan-img thumb" src={handImage(handsId, 'hold-thumb')} alt="" draggable={false} />
+                        <HandFx id={handsId} layer="hold-thumb" className="fan-fx thumb" />
                       </div>
                     </div>
                   ) : (

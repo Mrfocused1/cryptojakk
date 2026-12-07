@@ -57,6 +57,13 @@ DEFAULTS = {
     # the thumb in reach.png is in FRONT of the card, the fingers are behind it: this polygon (source px) keeps the thumb
     'reach_thumb_poly': [[452, 360], [562, 360], [562, 437], [551, 438], [551, 470], [562, 471], [562, 520], [452, 520], [452, 471], [461, 470], [461, 438], [452, 437]],
     'reach_thumb_feather': 3,
+    # stylised (non-photo) hands: hold-empty's texture never matches hold-cards pixel for pixel, so the thumb layer is
+    # cut straight from hold-cards (hand pixels inside thumb_poly) instead of from the empty/cards difference
+    'thumb_from_cards': False,
+    # also write <layer>-glow.webp: just the bright lines/nodes of each hand layer, which the game animates on top
+    'glow': False,
+    'glow_lo': 0.035,
+    'glow_hi': 0.20,
 }
 
 
@@ -145,6 +152,17 @@ def poly_mask(shape, poly, feather):
     return np.asarray(m).astype(np.float32) / 255
 
 
+def glow_layer(rgb, alpha, cfg):
+    """bright lines and nodes only (local contrast + near-white peaks), alpha = their strength"""
+    lum = rgb.max(-1)
+    hp = lum - ndi.gaussian_filter(lum, 5)
+    g = np.clip((hp - cfg['glow_lo']) / (cfg['glow_hi'] - cfg['glow_lo']), 0, 1)
+    g = np.maximum(g, np.clip((lum - 0.82) / 0.15, 0, 1))
+    g = g * np.clip(alpha, 0, 1)
+    col = np.clip(rgb / np.maximum(lum, 1e-3)[..., None] * 0.55 + 0.45, 0, 1)  # the line's hue, pushed toward white
+    return col, g
+
+
 def process(vid):
     cfg = dict(DEFAULTS)
     pj = PHOTOS / vid / 'process.json'
@@ -185,7 +203,15 @@ def process(vid):
     pm = poly_mask((H, W), cfg['thumb_poly'], cfg['thumb_feather'])
     thumb_alpha = ndi.gaussian_filter(same.astype(np.float32), 1.0) * pm
     col = e
+    if cfg['thumb_from_cards']:
+        front = (ac > 0.5) & ~card_mask(ac_rgb, grow=3)
+        front = ndi.binary_erosion(ndi.binary_fill_holes(front), iterations=1)
+        thumb_alpha = ndi.gaussian_filter(front.astype(np.float32), 1.0) * pm
+        col = c
     save(rs(to_rgba(col, thumb_alpha, blur=0.5)), out / 'hold-thumb.webp', q)
+    if cfg['glow']:
+        save(rs(to_rgba(*glow_layer(e, ae, cfg), blur=0)), out / 'hold-back-glow.webp', q)
+        save(rs(to_rgba(*glow_layer(col, thumb_alpha, cfg), blur=0)), out / 'hold-thumb-glow.webp', q)
 
     save(shadow(ae, (size[0] // 2, size[1] // 2), 18, (14, 18), 0.5), out / 'hold-shadow.webp', 70)
 
@@ -212,6 +238,9 @@ def process(vid):
     save(to_rgba(a, skin).resize(size2, Image.LANCZOS), out / 'reach.webp', q)
     tm = poly_mask((H2, W2), cfg['reach_thumb_poly'], cfg['reach_thumb_feather'])
     save(to_rgba(a, skin * tm, blur=0.5).resize(size2, Image.LANCZOS), out / 'reach-thumb.webp', q)
+    if cfg['glow']:
+        save(to_rgba(*glow_layer(a, skin, cfg), blur=0).resize(size2, Image.LANCZOS), out / 'reach-glow.webp', q)
+        save(to_rgba(*glow_layer(a, skin * tm, cfg), blur=0).resize(size2, Image.LANCZOS), out / 'reach-thumb-glow.webp', q)
     save(shadow(skin, (size2[0] // 2, size2[1] // 2), 16, (12, 16), 0.5), out / 'reach-shadow.webp', 70)
 
 

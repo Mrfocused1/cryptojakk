@@ -23,3 +23,15 @@ export function HandPicker({ className = '' }: { className?: string }) {
     </div>
   );
 }
+
+/** The picker as a titled block for the screens you see before a game (home lobby, Play CPU, the room lobby). */
+export function HandsSection({ className = '' }: { className?: string }) {
+  return (
+    <section className={`pre-hands ${className}`} aria-label="Your hands" data-testid="pre-hands">
+      <h2 className="pre-hands-t">
+        Your hands <span>hold and play your cards</span>
+      </h2>
+      <HandPicker />
+    </section>
+  );
+}

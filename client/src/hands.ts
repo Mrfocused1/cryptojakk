@@ -14,10 +14,22 @@ export interface HandVariant {
   label: string;
   /** only for a variant whose photos are registered differently from the default */
   anchors?: Partial<HandAnchors>;
+  /** animated overlay drawn over the hand pictures ('digital': light pulses running through the glow lines, twinkling
+   *  nodes and a hue drift). Needs the *-glow.webp layers (process.json: "glow": true). */
+  fx?: HandFx;
 }
 
+export type HandFx = 'digital';
+
 /** Add new hand types here (order = order in the picker). */
-export const HAND_VARIANTS: HandVariant[] = [{ id: 'tan-m', label: 'Tan' }];
+export const HAND_VARIANTS: HandVariant[] = [
+  { id: 'tan-m', label: 'Tan' },
+  { id: 'digital', label: 'Digital', fx: 'digital' },
+];
+
+export function handFx(id: string): HandFx | undefined {
+  return HAND_VARIANTS.find((v) => v.id === id)?.fx;
+}
 
 export const NO_HANDS = 'none';
 export const DEFAULT_HANDS = 'tan-m';
@@ -87,7 +99,9 @@ export function anchorsFor(id: string): HandAnchors {
   return { ...DEFAULT_ANCHORS, ...(v?.anchors ?? {}) };
 }
 
-export function handImage(id: string, name: 'hold-back' | 'hold-thumb' | 'hold-shadow' | 'reach' | 'reach-thumb' | 'reach-shadow' | 'thumb'): string {
+export type HandLayer = 'hold-back' | 'hold-thumb' | 'reach' | 'reach-thumb';
+
+export function handImage(id: string, name: HandLayer | `${HandLayer}-glow` | 'hold-shadow' | 'reach-shadow' | 'thumb'): string {
   return `/hands/${id}/${name}.webp`;
 }
 

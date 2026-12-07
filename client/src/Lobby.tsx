@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { LobbyPlayer, RoomSnapshot } from '@shared/protocol';
 import { AppHeader, Avatar, DecoChips, Icon } from './components';
+import { HandsSection } from './HandPicker';
 import { OptionsEditor, RulesChips } from './Options';
 import { addBot, leaveRoom, removeBot, setOptions, setReady, startGame, useApp } from './store';
 
@@ -207,6 +208,7 @@ export function Lobby() {
         </div>
       </div>
 
+      <HandsSection />
       <section className="lobby-opts" aria-label="Match options and house rules" data-testid="lobby-opts">
         <h2 className="section-title">
           Match options <span>{amHost ? 'you choose' : 'set by the host'}</span>
