@@ -330,7 +330,7 @@ def process(vid):
                     grown |= front & (poly_mask((H, W), cfg['front_add_poly'], 0) > 0.5)
                 pm = np.maximum(pm, ndi.gaussian_filter(grown.astype(np.float32), cfg['front_feather']))
                 if cfg['front_ink']:  # cartoon: the art's outline thins to nothing where the thumb lies on the cards; ink that edge
-                    rim = ndi.binary_dilation(cards, iterations=cfg['front_ink'] + 2) | ~ndi.binary_erosion(grown, iterations=cfg['front_ink'] + 1)
+                    rim = ndi.binary_dilation(cards, iterations=cfg['front_ink'] + 2)  # only where the thumb meets a card: no line across the palm
                     band = ndi.gaussian_filter((front & grown & upper & (along >= cfg['front_grow_from']) & rim).astype(np.float32), 0.8)[..., None]
                     c = c * (1 - band) + 0.03 * band
         elif cfg['front_poly']:
