@@ -2052,22 +2052,34 @@ html[data-reduce='1'] .fan-rig {
   max-width: none;
   user-select: none;
   -webkit-user-drag: none;
-  animation: hfxTwinkle 3.7s ease-in-out infinite, hfxGlitch 5.3s steps(1) infinite;
+  animation: hfxTwinkle 3.7s ease-in-out infinite;
 }
 .fan-fx.thumb .hfx-twinkle,
 .reach.front .hfx-twinkle {
-  animation-delay: -1.4s, -2.1s;
+  animation-delay: -1.4s;
 }
-[data-fx='digital'] .fan-img.back,
-[data-fx='digital'] .fan-img.thumb,
+[data-fx='digital'] img.fan-img.back,
+[data-fx='digital'] img.fan-img.thumb,
 [data-fx='digital'] .reach-img.hand,
 [data-fx='digital'] .reach-img.thumb {
   animation: hfxHue 7s ease-in-out infinite alternate;
 }
-/* the photo's soft shadow reads as dirt under a glowing hand: make it a faint cyan halo instead */
-[data-fx='digital'] .fan-img.shadow,
-[data-fx='digital'] .reach-img.shadow {
-  opacity: 0.35;
+/* a glowing hand has no drop shadow: its own blurred light spills around it instead (hold-halo / reach-halo) */
+.fan-img.halo,
+.reach-img.halo {
+  mix-blend-mode: screen;
+  animation: hfxHalo 4s ease-in-out infinite alternate;
+}
+.fan-img.halo {
+  z-index: 0;
+}
+@keyframes hfxHalo {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0.9;
+  }
 }
 @keyframes hfxFlow {
   from {
@@ -2106,22 +2118,6 @@ html[data-reduce='1'] .fan-rig {
     opacity: 0.65;
   }
 }
-@keyframes hfxGlitch {
-  0%,
-  88%,
-  91.5% {
-    transform: none;
-    filter: none;
-  }
-  89% {
-    transform: translateX(3px);
-    filter: hue-rotate(70deg);
-  }
-  90.2% {
-    transform: translateX(-4px) scaleY(1.01);
-    filter: hue-rotate(-50deg);
-  }
-}
 @keyframes hfxHue {
   from {
     filter: hue-rotate(-18deg) saturate(1.05);
@@ -2132,6 +2128,8 @@ html[data-reduce='1'] .fan-rig {
 }
 html[data-reduce='1'] .hfx-flow,
 html[data-reduce='1'] .hfx-twinkle,
+html[data-reduce='1'] .fan-img.halo,
+html[data-reduce='1'] .reach-img.halo,
 html[data-reduce='1'] [data-fx='digital'] .fan-img,
 html[data-reduce='1'] [data-fx='digital'] .reach-img {
   animation: none;
@@ -2139,6 +2137,8 @@ html[data-reduce='1'] [data-fx='digital'] .reach-img {
 @media (prefers-reduced-motion: reduce) {
   .hfx-flow,
   .hfx-twinkle,
+  .fan-img.halo,
+  .reach-img.halo,
   [data-fx='digital'] .fan-img,
   [data-fx='digital'] .reach-img {
     animation: none;

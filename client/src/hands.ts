@@ -101,7 +101,7 @@ export function anchorsFor(id: string): HandAnchors {
 
 export type HandLayer = 'hold-back' | 'hold-thumb' | 'reach' | 'reach-thumb';
 
-export function handImage(id: string, name: HandLayer | `${HandLayer}-glow` | 'hold-shadow' | 'reach-shadow' | 'thumb'): string {
+export function handImage(id: string, name: HandLayer | `${HandLayer}-glow` | 'hold-shadow' | 'reach-shadow' | 'hold-halo' | 'reach-halo' | 'thumb'): string {
   return `/hands/${id}/${name}.webp`;
 }
 

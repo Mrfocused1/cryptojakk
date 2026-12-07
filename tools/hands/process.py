@@ -64,6 +64,27 @@ DEFAULTS = {
     'glow': False,
     'glow_lo': 0.035,
     'glow_hi': 0.20,
+    # ---- stylised-art clean-up (all off by default; the photographic variants never use them)
+    'clean': False,            # master switch for the options below
+    'clean_open': 13,          # diameter (source px) of the opening that deletes thin protrusions (glitch bars outside)
+    'clean_bars': True,        # replace bright flat horizontal dashes inside the silhouette by the vertical median
+    'clean_bar_median': 25,    # height of the vertical median (must exceed 2x the tallest bar)
+    'clean_bar_len': 16,       # a bar must survive a horizontal opening of this length
+    'clean_bar_flat': 0.08,    # max channel step between neighbouring pixels along a bar
+    'clean_bar_thr': 0.12,     # ... and be this much brighter than the vertical median
+    'clean_erode': 1.5,        # alpha erosion (px) before the colour bleed
+    'clean_bleed': 6.0,        # pixels this close to the edge take the colour of the nearest interior pixel
+    'clean_card_band': 14.0,    # near-edge band (px) where bright low-saturation card remnants are dropped
+    'clean_card_grow': 16,     # ... and only next to where the card mask was (dilated by this many px)
+    'clean_dark_band': 24.0,    # near-edge band (px) where very dark pixels fade out (navy shards)
+    'clean_dark_lo': 0.10,
+    'clean_dark_hi': 0.16,
+    # write <layer>-halo.webp (own colours, heavily blurred, extended past the silhouette) next to the shadows
+    'reach_blue_from': 0.62,   # fraction of the reach height where the forearm is pulled towards blue/violet
+    'halo': False,
+    'halo_sigma': 22,
+    'halo_alpha': 0.55,
+    'halo_sat': 1.5,
 }
 
 
@@ -163,6 +184,114 @@ def glow_layer(rgb, alpha, cfg):
     return col, g
 
 
+def _disk(r):
+    y, x = np.ogrid[-r:r + 1, -r:r + 1]
+    return (x * x + y * y) <= r * r + 0.5
+
+
+def _smooth(lo, hi, x):
+    t = np.clip((x - lo) / (hi - lo), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def _vfill(rgb, mask):
+    """fill masked runs column by column with a linear blend between the nearest unmasked pixels above and below"""
+    out = rgb.copy()
+    h = rgb.shape[0]
+    for x in np.where(mask.any(0))[0]:
+        col = mask[:, x]
+        ys = np.where(col)[0]
+        starts = ys[np.r_[True, np.diff(ys) > 1]]
+        ends = ys[np.r_[np.diff(ys) > 1, True]]
+        for y0, y1 in zip(starts, ends):
+            ya, yb = max(y0 - 1, 0), min(y1 + 1, h - 1)
+            n = y1 - y0 + 2
+            t = (np.arange(y0, y1 + 1) - ya)[:, None] / max(yb - ya, 1)
+            out[y0:y1 + 1, x] = rgb[ya, x] * (1 - t) + rgb[yb, x] * t
+    return out
+
+
+def clean_layer(rgb, alpha, cfg, card=None):
+    """Clean one stylised layer. Returns (rgb, alpha). Order matters:
+    interior bars -> protrusions -> card remnants -> dark shards -> erode + edge colour bleed."""
+    rgb = rgb.copy()
+    alpha = np.clip(alpha, 0, 1)
+    solid = alpha > 0.5
+    # 1. interior bars: bright, flat, wide, thin dashes -> colour of the vertical median
+    if cfg['clean_bars']:
+        med = np.stack([ndi.median_filter(rgb[..., k], size=(cfg['clean_bar_median'], 1)) for k in range(3)], -1)
+        bright = ((rgb - med).max(-1) > cfg['clean_bar_thr']) & solid  # brighter in any channel (cyan/pink dashes on purple)
+        # the glitch bars are FLAT colour along their length (nodes, lines and rims are not)
+        flat = np.abs(rgb - np.roll(rgb, 1, axis=1)).max(-1) < cfg['clean_bar_flat']
+        bars = ndi.binary_opening(bright, structure=np.ones((3, cfg['clean_bar_len']), bool))
+        # short stubs on the rim are cut by the silhouette: accept a shorter run there (still flat and 3 rows tall)
+        near = ndi.distance_transform_edt(solid) <= 14
+        bars |= ndi.binary_opening(bright & flat & near, structure=np.ones((3, 9), bool))
+        bars = ndi.binary_dilation(bars, structure=np.ones((7, 5), bool))
+        if bars.any():
+            rgb = _vfill(rgb, bars)
+    # 2. protruding bars: opening of the alpha with a round element deletes everything thinner than it, then re-feather
+    r = max(1, int(cfg['clean_open']) // 2)
+    opened = ndi.binary_opening(solid, structure=_disk(r))
+    # keep the original soft edge where the shape survived, drop what the opening removed
+    keep = ndi.binary_dilation(opened, structure=_disk(2))
+    alpha = alpha * keep
+    solid = opened
+    # 3. card remnants: the card is removed, and so are bright low-saturation pixels (its shaded edge, the pale lavender
+    #    rim it leaves on the thumb) within a band of the hand's edge next to where the card was
+    if card is not None:
+        hand = (alpha > 0.5) & ~card
+        sat, mx = whiteness(rgb)
+        d_hand = ndi.distance_transform_edt(hand)
+        band = ndi.binary_dilation(card, structure=_disk(int(cfg['clean_card_grow']))) & (d_hand <= cfg['clean_card_band'])
+        white = (sat < 0.27) & (mx > 0.68) & band
+        white = ndi.binary_dilation(white, structure=_disk(1)) & band
+        alpha = np.where(white | card, 0, alpha)
+    # 4. dark shards near the edge
+    d_in = ndi.distance_transform_edt(alpha > 0.5)
+    lum = rgb.max(-1)
+    near = d_in <= cfg['clean_dark_band']
+    dark = 1 - _smooth(cfg['clean_dark_lo'], cfg['clean_dark_hi'], lum)
+    alpha = alpha * np.where(near, 1 - dark, 1)
+    # drop specks the removals left behind
+    lab, n = ndi.label(alpha > 0.5)
+    if n:
+        sizes = ndi.sum(alpha > 0.5, lab, range(1, n + 1))
+        alpha = alpha * np.isin(lab, [i + 1 for i, z in enumerate(sizes) if z > 400])
+    # 5. erode, then bleed the colour of the solid interior outwards over the edge band
+    m = alpha > 0.5
+    d_in = ndi.distance_transform_edt(m)
+    ero = cfg['clean_erode']
+    alpha = alpha * _smooth(ero - 0.5, ero + 0.5, d_in + 0.5)
+    interior = d_in >= cfg['clean_bleed']
+    _, idx = ndi.distance_transform_edt(~interior, return_indices=True)
+    src = rgb[idx[0], idx[1]]
+    w = (1 - _smooth(cfg['clean_bleed'] * 0.5, cfg['clean_bleed'], d_in))[..., None]
+    w = np.where(m[..., None], w, 1.0)  # everything outside the solid core is bled
+    # partly transparent pixels deeper inside (glow fades) carry green spill too: bleed those as well
+    w = np.maximum(w, ((alpha < 0.9) & (alpha > 0))[..., None].astype(np.float32) * (d_in[..., None] < 12))
+    rgb = rgb * (1 - w) + src * w
+    # final despill guard: never greener than blue/red
+    mxrb = np.maximum(rgb[..., 0], rgb[..., 2])
+    rgb[..., 1] = np.minimum(rgb[..., 1], mxrb * 1.0 + 0.01)
+    alpha = ndi.gaussian_filter(alpha, 0.6)
+    return rgb, alpha
+
+
+def halo(rgb, alpha, size, cfg):
+    """the hand's own colours, heavily blurred and extended past the silhouette; alpha = blurred silhouette * k"""
+    a = Image.fromarray((np.clip(alpha, 0, 1) * 255).astype(np.uint8)).resize(size, Image.LANCZOS)
+    a = np.asarray(a).astype(np.float32) / 255
+    c = np.asarray(Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).resize(size, Image.LANCZOS)).astype(np.float32) / 255
+    sg = cfg['halo_sigma'] * size[0] / alpha.shape[1]
+    ba = ndi.gaussian_filter(a, sg)
+    bc = np.stack([ndi.gaussian_filter(c[..., k] * a, sg) for k in range(3)], -1) / np.maximum(ba, 1e-4)[..., None]
+    grey = bc.mean(-1, keepdims=True)
+    bc = np.clip(grey + (bc - grey) * cfg['halo_sat'], 0, 1)
+    out = np.clip(bc * 1.0, 0, 1)
+    return to_rgba(out, np.clip(ba * cfg['halo_alpha'], 0, 1), blur=0)
+
+
 def process(vid):
     cfg = dict(DEFAULTS)
     pj = PHOTOS / vid / 'process.json'
@@ -179,6 +308,10 @@ def process(vid):
     e, ae = key(ae_rgb)
     c, ac = key(ac_rgb)
     H, W = ae.shape
+    if cfg['clean']:
+        e, ae = clean_layer(e, ae, cfg)
+        c0, ac0 = c, ac  # the picker thumbnail keeps the white cards
+        c, ac = clean_layer(c, ac, cfg, card=card_mask(ac_rgb, grow=3))
     size = (cfg['hold_width'], round(H * cfg['hold_width'] / W))
     sc = size[0] / W
 
@@ -214,8 +347,12 @@ def process(vid):
         save(rs(to_rgba(*glow_layer(col, thumb_alpha, cfg), blur=0)), out / 'hold-thumb-glow.webp', q)
 
     save(shadow(ae, (size[0] // 2, size[1] // 2), 18, (14, 18), 0.5), out / 'hold-shadow.webp', 70)
+    if cfg['halo']:
+        save(halo(e, ae, (size[0] // 2, size[1] // 2), cfg), out / 'hold-halo.webp', 80)
 
     # picker thumbnail: hand holding the fan (white cards kept), cropped square
+    if cfg['clean']:
+        c, ac = c0, ac0
     ys, xs = np.where(ac > 0.5)
     x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
     full = to_rgba(c, ac).crop((x0, y0, x1 + 1, y1 + 1))
@@ -229,6 +366,15 @@ def process(vid):
     a, al = key(r_rgb)
     H2, W2 = al.shape
     w = card_mask(r_rgb, rect=cfg['card_rect'], grow=2)
+    if cfg['clean']:
+        a, al = clean_layer(a, al, cfg, card=w)  # before the fade, so spill never reaches the faded forearm
+        # the forearm fades out over green-screen spill (olive/yellow nodes, teal haze): keep it blue/violet all the way
+        t = _smooth(cfg['reach_blue_from'], 1.0, np.arange(H2, dtype=np.float32) / H2)[:, None]
+        mx = a.max(-1)
+        a = a.copy()
+        a[..., 2] = a[..., 2] * (1 - t) + np.maximum(a[..., 2], mx * 0.97) * t
+        a[..., 1] = a[..., 1] * (1 - t) + np.minimum(a[..., 1], a[..., 2] * 0.8) * t
+        a[..., 0] = a[..., 0] * (1 - t) + np.minimum(a[..., 0], a[..., 2] * 0.9) * t
     skin = al * (~w)
     fade = np.ones(H2, np.float32)
     n = round(H2 * cfg['reach_fade'])
@@ -242,6 +388,8 @@ def process(vid):
         save(to_rgba(*glow_layer(a, skin, cfg), blur=0).resize(size2, Image.LANCZOS), out / 'reach-glow.webp', q)
         save(to_rgba(*glow_layer(a, skin * tm, cfg), blur=0).resize(size2, Image.LANCZOS), out / 'reach-thumb-glow.webp', q)
     save(shadow(skin, (size2[0] // 2, size2[1] // 2), 16, (12, 16), 0.5), out / 'reach-shadow.webp', 70)
+    if cfg['halo']:
+        save(halo(a, skin, (size2[0] // 2, size2[1] // 2), cfg), out / 'reach-halo.webp', 80)
 
 
 if __name__ == '__main__':
