@@ -80,6 +80,7 @@ DEFAULTS = {
     'from_empty': False,
     'back_from_empty': False,
     'back_open': 0,
+    'back_empty_poly': None,
     'front_no_paper': 0,
     'use_alpha': False,
     'reach_top_fade': 0,
@@ -160,7 +161,8 @@ def outlined_cards(a, near, reach=10):
     d_card = ndi.distance_transform_edt(~m)
     d_hand = ndi.distance_transform_edt(~hand)
     ink = ~white
-    return m | (ink & (d_card <= reach) & (d_hand > reach))
+    thin = ink & ~ndi.binary_opening(ink, iterations=3)  # a card's hairline edge, not the glove's thick outline
+    return m | (ink & (d_card <= reach) & ((d_hand > reach) | thin))
 
 
 def card_mask(a, rect=None, grow=2):
@@ -346,6 +348,8 @@ def process(vid):
             visb = ndi.binary_opening(vis, iterations=cfg['back_open']) if cfg['back_open'] else vis  # drop stray card ink lines
             if cfg['front_no_paper']:
                 visb = ndi.binary_opening(visb & ~scrap, iterations=2)
+            if cfg['back_empty_poly']:  # here the empty hand's own art (whole fingers) beats the photo's, cut off at its card edge
+                visb = visb & ~(poly_mask((H, W), cfg['back_empty_poly'], 0) > 0.5)
             wv = ndi.gaussian_filter(ndi.binary_erosion(visb, iterations=3).astype(np.float32), 1.5)[..., None]
             e = c * wv + e * (1 - wv)
             ae = np.maximum(ae, ac * visb)
