@@ -1965,6 +1965,10 @@ html[data-reduce='1'] .fan-rig {
     animation: none;
   }
 }
+/* with a held hand the forearm runs behind the action buttons: make them solid so it does not show through */
+body:has(.hand-scroll.held) .gt-play .gt-btn {
+  background: linear-gradient(180deg, #18221e, #0a120f);
+}
 /* buttons stay above the forearm */
 .gt-play .gt-btn {
   position: relative;
@@ -1982,167 +1986,6 @@ html[data-reduce='1'] .fan-rig {
   max-width: none;
   pointer-events: none;
   user-select: none;
-}
-
-/* ---- animated "digital" hands (HandFx): light pulses run up the glow lines, the nodes twinkle, the hue drifts.
-   Everything here is opacity/transform/filter only, and all of it stops under reduced motion. */
-.hfx {
-  position: absolute;
-  pointer-events: none;
-  mix-blend-mode: screen;
-}
-.fan-fx {
-  inset: 0;
-}
-.fan-fx.back {
-  z-index: 2; /* over the hand, under the cards (10+) */
-}
-.fan-fx.thumb {
-  z-index: 101; /* over the thumb */
-}
-.hfx-mask {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  -webkit-mask-image: var(--glow);
-  mask-image: var(--glow);
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-}
-/* a strip three periods tall, scrolled by exactly one period per loop, so the bands never jump */
-.hfx-flow {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  top: 0;
-  height: 300%;
-  will-change: transform;
-}
-.hfx-flow.a {
-  background: repeating-linear-gradient(
-    to top,
-    transparent 0%,
-    transparent 7%,
-    rgba(120, 230, 255, 0.9) 9.5%,
-    #fff 10.4%,
-    rgba(230, 120, 255, 0.85) 11.4%,
-    transparent 14%,
-    transparent 33.3333%
-  );
-  animation: hfxFlow 2.6s linear infinite;
-}
-.hfx-flow.b {
-  height: 200%;
-  background: repeating-linear-gradient(
-    to top,
-    transparent 0%,
-    transparent 15%,
-    rgba(255, 90, 230, 0.55) 22%,
-    rgba(120, 200, 255, 0.35) 27%,
-    transparent 34%,
-    transparent 50%
-  );
-  animation: hfxFlowB 6.5s linear infinite reverse;
-}
-.hfx-twinkle {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  user-select: none;
-  -webkit-user-drag: none;
-  animation: hfxTwinkle 3.7s ease-in-out infinite;
-}
-.fan-fx.thumb .hfx-twinkle,
-.reach.front .hfx-twinkle {
-  animation-delay: -1.4s;
-}
-[data-fx='digital'] img.fan-img.back,
-[data-fx='digital'] img.fan-img.thumb,
-[data-fx='digital'] .reach-img.hand,
-[data-fx='digital'] .reach-img.thumb {
-  animation: hfxHue 7s ease-in-out infinite alternate;
-}
-/* a glowing hand has no drop shadow: its own blurred light spills around it instead (hold-halo / reach-halo) */
-.fan-img.halo,
-.reach-img.halo {
-  mix-blend-mode: screen;
-  animation: hfxHalo 4s ease-in-out infinite alternate;
-}
-.fan-img.halo {
-  z-index: 0;
-}
-@keyframes hfxHalo {
-  from {
-    opacity: 0.55;
-  }
-  to {
-    opacity: 0.9;
-  }
-}
-@keyframes hfxFlow {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-33.3333%);
-  }
-}
-@keyframes hfxFlowB {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-50%);
-  }
-}
-@keyframes hfxTwinkle {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  18% {
-    opacity: 0.75;
-  }
-  31% {
-    opacity: 0.35;
-  }
-  52% {
-    opacity: 0.9;
-  }
-  70% {
-    opacity: 0.3;
-  }
-  84% {
-    opacity: 0.65;
-  }
-}
-@keyframes hfxHue {
-  from {
-    filter: hue-rotate(-18deg) saturate(1.05);
-  }
-  to {
-    filter: hue-rotate(22deg) saturate(1.2);
-  }
-}
-html[data-reduce='1'] .hfx-flow,
-html[data-reduce='1'] .hfx-twinkle,
-html[data-reduce='1'] .fan-img.halo,
-html[data-reduce='1'] .reach-img.halo,
-html[data-reduce='1'] [data-fx='digital'] .fan-img,
-html[data-reduce='1'] [data-fx='digital'] .reach-img {
-  animation: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .hfx-flow,
-  .hfx-twinkle,
-  .fan-img.halo,
-  .reach-img.halo,
-  [data-fx='digital'] .fan-img,
-  [data-fx='digital'] .reach-img {
-    animation: none;
-  }
 }
 
 /* ------------------------------------------------------------ "Hands" picker (profile settings + in-game menu) */
