@@ -573,3 +573,8 @@
 }
 @media (max-width: 699px) and (max-height: 600px) { .t21-mine .t21-hand:only-child .t21-spot { bottom: 20px; } .t21-mine .t21-hand:only-child .pile { scale: 0.75; transform-origin: 50% 100%; } }
 @media (orientation: landscape) and (max-height: 500px) { .gt-play .gt-btn .gt-btn-badge { display: none; } .gt-play .gt-btn { padding-inline: 8px; } .gt-play .gt-btn > span { padding: 0; } }
+/* "Pick up 10" needs the whole pill on a phone */
+@media (max-width: 600px) {
+  .gt-play .gt-btn.draw-btn[data-penalty='true'] { padding: 0 6px !important; letter-spacing: 0; font-size: 0.76rem; }
+  .gt-play .gt-btn.draw-btn[data-penalty='true'] .gt-btn-badge { display: none; }
+}
