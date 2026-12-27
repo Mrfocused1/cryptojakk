@@ -40,8 +40,6 @@ export interface PlayerProfile {
   daily: Daily;
   /** Free-play virtual chips. No value, never bought or cashed. */
   chips: number;
-  /** Hands owned before unlocks existed: never taken away. */
-  ownedHands: string[];
   /** Ids of results already counted, newest last (a reload must not pay twice). */
   counted: string[];
 }
@@ -59,7 +57,6 @@ export function newProfile(): PlayerProfile {
     achievements: {},
     daily: { day: '', progress: {} },
     chips: START_CHIPS,
-    ownedHands: [],
     counted: [],
   };
 }
@@ -94,7 +91,6 @@ export function parseProfile(raw: unknown): PlayerProfile {
     achievements: Object.fromEntries(Object.entries(obj(o.achievements)).filter(([k, v]) => ACHIEVEMENTS.some((a) => a.id === k) && typeof v === 'number')) as Record<string, number>,
     daily: { day: typeof daily.day === 'string' ? daily.day : '', progress: Object.fromEntries(Object.entries(obj(daily.progress)).map(([k, v]) => [k, count(v)])) },
     chips: count(o.chips, START_CHIPS),
-    ownedHands: strings(o.ownedHands),
     counted: strings(o.counted).slice(-COUNTED_CAP),
   };
 }
@@ -264,28 +260,21 @@ export function topUp(profile: PlayerProfile, minBet: number): PlayerProfile {
 // ---------------------------------------------------------------- cosmetics
 
 export type Tier = 'Common' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic';
+/** Every hand is free to wear from the start. */
 export interface HandCosmetic {
   id: string;
   tier: Tier;
   about: string;
-  /** Any one of these unlocks it; none = free from the start. */
-  level?: number;
-  trophies?: number;
 }
 export const HAND_COSMETICS: readonly HandCosmetic[] = [
   { id: 'tan-m', tier: 'Common', about: 'The classic card player.' },
   { id: 'toon', tier: 'Common', about: 'White gloves and big gestures.' },
   { id: 'scissor', tier: 'Common', about: 'Handle with care.' },
-  { id: 'brute', tier: 'Rare', about: 'Subtlety is overrated.', level: 3, trophies: 1 },
-  { id: 'skeleton', tier: 'Rare', about: 'Plays to the bone.', level: 5, trophies: 1 },
-  { id: 'armor', tier: 'Epic', about: 'Black and gold plate, made for the big table.', level: 8, trophies: 2 },
-  { id: 'cyber', tier: 'Epic', about: 'Machined fingers, zero tells.', level: 10, trophies: 3 },
-  { id: 'iced', tier: 'Legendary', about: 'Every ring, every finger.', level: 14, trophies: 5 },
-  { id: 'midas', tier: 'Legendary', about: 'Everything it deals turns to gold.', level: 18, trophies: 8 },
-  { id: 'diamond', tier: 'Mythic', about: 'The flagship. Cut from a single stone.', level: 25, trophies: 12 },
+  { id: 'brute', tier: 'Rare', about: 'Subtlety is overrated.' },
+  { id: 'skeleton', tier: 'Rare', about: 'Plays to the bone.' },
+  { id: 'armor', tier: 'Epic', about: 'Black and gold plate, made for the big table.' },
+  { id: 'cyber', tier: 'Epic', about: 'Machined fingers, zero tells.' },
+  { id: 'iced', tier: 'Legendary', about: 'Every ring, every finger.' },
+  { id: 'midas', tier: 'Legendary', about: 'Everything it deals turns to gold.' },
+  { id: 'diamond', tier: 'Mythic', about: 'The flagship. Cut from a single stone.' },
 ];
-export function handUnlocked(p: PlayerProfile, id: string): boolean {
-  const c = HAND_COSMETICS.find((h) => h.id === id);
-  if (!c || p.ownedHands.includes(id) || (c.level === undefined && c.trophies === undefined)) return true;
-  return (c.level !== undefined && levelOf(p.xp).level >= c.level) || (c.trophies !== undefined && p.trophies.length >= c.trophies);
-}

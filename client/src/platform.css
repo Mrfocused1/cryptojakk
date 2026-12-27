@@ -329,7 +329,6 @@
 .hand-tray button { position: relative; width: 100%; padding: 4px 0 8px; border: 0; background: none; border-bottom: 3px solid transparent; }
 .hand-tray img { display: block; width: 100%; max-width: 66px; margin: 0 auto; filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.5)); }
 .hand-tray .on { border-bottom-color: var(--gold-2); }
-.hand-tray .locked img { opacity: 0.4; }
 .hand-tray .ico { position: absolute; left: 50%; top: 42%; translate: -50% -50%; width: 20px; height: 20px; }
 .hp-opt:disabled { opacity: 0.38; cursor: not-allowed; }
 @media (min-width: 900px) {

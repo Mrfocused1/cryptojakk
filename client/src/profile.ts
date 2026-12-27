@@ -1,8 +1,7 @@
 // The player's progression, saved in this browser. All rules live in shared/progress; this is storage + subscription.
 import { useSyncExternalStore } from 'react';
-import { type Award, type GameId, type GameResult, type PlayerProfile, type StageRecorded, completeStage, handUnlocked, newProfile, parseProfile, recordResult, topUp } from '@shared/progress';
+import { type Award, type GameId, type GameResult, type PlayerProfile, type StageRecorded, completeStage, newProfile, parseProfile, recordResult, topUp } from '@shared/progress';
 import { readStore, writeStore } from './storage';
-import { DEFAULT_HANDS, isHandId } from './hands';
 
 const KEY = 'cj.profile';
 
@@ -15,11 +14,7 @@ function load(): PlayerProfile {
       /* unreadable: start again */
     }
   }
-  // First run with progression: whoever already plays with a hand keeps it, whatever it costs to unlock now.
-  const p = newProfile();
-  const equipped = readStore('cj.hands');
-  if (equipped && isHandId(equipped) && equipped !== DEFAULT_HANDS) p.ownedHands = [equipped];
-  return p;
+  return newProfile();
 }
 
 let profile = load();
@@ -72,4 +67,3 @@ export function refillChips(minBet: number): void {
   const p = topUp(profile, minBet);
   if (p !== profile) set(p);
 }
-export const isHandUnlocked = (id: string): boolean => handUnlocked(profile, id);

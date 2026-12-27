@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type PlayerProfile, HAND_COSMETICS, VENUES, bj21Outcome, bj21Stage, challengesFor, completeStage, handUnlocked, levelOf, newProfile, parseProfile, rankOf, recordResult, stageUnlocked, topUp, uk7Stage } from '../shared/progress';
+import { type PlayerProfile, VENUES, bj21Outcome, bj21Stage, challengesFor, completeStage, levelOf, newProfile, parseProfile, rankOf, recordResult, stageUnlocked, topUp, uk7Stage } from '../shared/progress';
 import { DEFAULT_BJ21_RULES, apply21, chooseMove21, createTable, legalOptions } from '../shared/blackjack21';
 import { seededRng } from './helpers';
 
@@ -116,14 +116,5 @@ describe('career', () => {
     expect(first).toBeGreaterThan(0.55);
     expect(last).toBeGreaterThan(0.2);
     expect(last).toBeLessThan(first);
-  });
-});
-
-describe('cosmetics', () => {
-  it('starters are free, others need a level or trophies, already-owned hands stay', () => {
-    const p = newProfile();
-    expect(HAND_COSMETICS.filter((h) => handUnlocked(p, h.id)).map((h) => h.id)).toEqual(['tan-m', 'toon', 'scissor']);
-    expect(handUnlocked({ ...p, ownedHands: ['diamond'] }, 'diamond')).toBe(true);
-    expect(handUnlocked({ ...p, xp: 1e6 }, 'diamond')).toBe(true);
   });
 });

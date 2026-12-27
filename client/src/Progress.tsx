@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ACHIEVEMENTS, HAND_COSMETICS, VENUES, challengesFor, dayKey, handUnlocked, levelOf, rankOf } from '@shared/progress';
+import { ACHIEVEMENTS, HAND_COSMETICS, VENUES, challengesFor, dayKey, levelOf, rankOf } from '@shared/progress';
 import { CityCard } from './Career';
 import { Tray } from './chips';
-import { AppHeader, CardFace, Icon } from './components';
+import { AppHeader, CardFace } from './components';
 import { HAND_VARIANTS, anchorsFor, fanLayout, handImage } from './hands';
 import { useLastAward, useProfile } from './profile';
 import { setHands, useHands } from './prefs';
@@ -134,13 +134,6 @@ export function ProgressPage() {
   );
 }
 
-export function unlockText(id: string): string {
-  const c = HAND_COSMETICS.find((h) => h.id === id);
-  if (!c) return '';
-  const parts = [c.level && `reach level ${c.level}`, c.trophies && `win ${c.trophies} ${c.trophies === 1 ? 'city' : 'cities'}`].filter(Boolean).join(' or ');
-  return parts && parts[0].toUpperCase() + parts.slice(1);
-}
-
 const SHOW = ['10', 'J', 'Q', 'K', 'A'] as const;
 
 /** The hand as it looks at the table: holding a royal flush, or laying down its last card. */
@@ -173,13 +166,11 @@ function HandModel({ id, pose }: { id: string; pose: 'hold' | 'reach' }) {
 }
 
 export function HandsPage() {
-  const p = useProfile();
   const equipped = useHands();
   const [id, setId] = useState(HAND_COSMETICS.some((h) => h.id === equipped) ? equipped : HAND_COSMETICS[0].id);
   const [pose, setPose] = useState<'hold' | 'reach'>('hold');
   const c = HAND_COSMETICS.find((h) => h.id === id)!;
   const label = (x: string) => HAND_VARIANTS.find((v) => v.id === x)?.label ?? x;
-  const open = handUnlocked(p, id);
   return (
     <div className="screen page">
       <AppHeader onBack={() => navigate('/')} backLabel="Home" />
@@ -191,17 +182,16 @@ export function HandsPage() {
           <h1>{label(id)}</h1>
           <p className="hand-about">{c.about}</p>
           <p className="hand-tier">
-            {c.tier}. {open ? (equipped === id ? 'You are wearing it.' : 'Yours to wear.') : `${unlockText(id)} to unlock it.`}
+            {c.tier}. {equipped === id ? 'You are wearing it.' : 'Yours to wear.'}
           </p>
-          <button className="plaque green wide" disabled={!open || equipped === id} onClick={() => (playSfx('fan'), setHands(id))} data-testid="equip">
-            {equipped === id ? 'Wearing' : open ? 'Wear this hand' : 'Locked'}
+          <button className="plaque green wide" disabled={equipped === id} onClick={() => (playSfx('fan'), setHands(id))} data-testid="equip">
+            {equipped === id ? 'Wearing' : 'Wear this hand'}
           </button>
           <ul className="hand-tray">
             {HAND_COSMETICS.map((h) => (
               <li key={h.id}>
-                <button className={`${h.id === id ? 'on' : ''} ${handUnlocked(p, h.id) ? '' : 'locked'}`} onClick={() => (playSfx('pop'), setPose('hold'), setId(h.id))} aria-label={`${label(h.id)}, ${h.tier}${handUnlocked(p, h.id) ? '' : ', locked'}`}>
+                <button className={h.id === id ? 'on' : ''} onClick={() => (playSfx('pop'), setPose('hold'), setId(h.id))} aria-label={`${label(h.id)}, ${h.tier}`}>
                   <img src={handImage(h.id, 'thumb')} alt="" loading="lazy" draggable={false} />
-                  {!handUnlocked(p, h.id) && <Icon name="lock" />}
                 </button>
               </li>
             ))}
