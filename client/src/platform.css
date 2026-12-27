@@ -118,10 +118,13 @@
 .city-face { background: var(--paper); color: #15120f; container-type: inline-size; }
 .city-card.red .city-face { color: #c0101c; }
 .city-back.card { width: auto; height: auto; transform: rotateY(180deg); margin: 0; }
-.city-face img { position: absolute; left: 13%; top: 5.2%; width: 74%; height: 89.6%; object-fit: cover; outline: 1.500px solid currentColor; outline-offset: 2px; user-select: none; }
-.city-ix { position: absolute; left: 2.2%; top: 2.4%; width: 10%; display: grid; justify-items: center; font: 700 10cqw/0.95 'Roboto Slab', var(--felt-serif); letter-spacing: -0.12em; }
-.city-ix svg { width: 7.500cqw; height: 7.500cqw; margin-top: 3px; }
-.city-ix.br { left: auto; top: auto; right: 2.2%; bottom: 2.4%; rotate: 180deg; }
+.city-face img { position: absolute; left: 17%; top: 5.4%; width: 66%; height: 89.2%; object-fit: cover; outline: max(1px, 0.7cqw) solid currentColor; outline-offset: 1cqw; user-select: none; }
+/* the index sits centred in the margin between the card's edge and the picture frame, at any card size */
+.city-ix { position: absolute; left: 1.6%; top: 3.6%; width: 12.4%; display: grid; justify-items: center; gap: 1.6cqw; font: 700 10.5cqw/0.8 'Roboto Slab', var(--felt-serif); }
+.city-ix b { font-weight: inherit; }
+.city-ix .ten { font-size: 9.4cqw; letter-spacing: -0.14em; translate: -0.07em 0; }
+.city-ix svg { display: block; width: 8cqw; height: 8cqw; margin: 0; }
+.city-ix.br { left: auto; top: auto; right: 1.6%; bottom: 3.6%; rotate: 180deg; }
 
 .tour .hdr { flex: none; }
 .page .body.tour-body { padding: 0 0 calc(24px + var(--safe-b)); overflow-x: hidden; }
@@ -434,7 +437,7 @@
 
 /* tour: the Play button stays on the first screen */
 @media (max-width: 899px) and (max-height: 780px) and (orientation: portrait) {
-  .deck { height: 196px; margin-top: 8px; }
+  .deck { height: 204px; margin-top: 4px; }
   .deck .city-card { width: 120px; margin-left: -60px; }
   .rank-key { height: 42px; }
   .city { padding-top: 6px; }

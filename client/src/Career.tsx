@@ -18,7 +18,7 @@ export function CityCard({ venue, game, down = false, className = '', style }: {
   const v = VENUES[venue];
   const corner = (
     <>
-      <b>{CITY_RANKS[venue]}</b>
+      <b className={CITY_RANKS[venue] === '10' ? 'ten' : undefined}>{CITY_RANKS[venue]}</b>
       <SuitIcon suit={GAME_SUIT[game]} />
     </>
   );
