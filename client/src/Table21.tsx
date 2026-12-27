@@ -21,14 +21,14 @@ export const feltStyle = (i: number): CSSProperties => ({ ['--felt-rgb' as strin
 
 function Total({ cards }: { cards: SeatHand['cards'] }) {
   const { total, soft } = handTotal(cards);
-  return <b className={`t21-total ${total > 21 ? 'bust' : ''}`}>{soft && total < 21 ? `Soft ${total}` : total}</b>;
+  return <b className={`t21-total ${total > 21 ? 'bust' : ''}`}>{soft && total < 21 && <span className="soft">Soft </span>}{total}</b>;
 }
 
 function Hand({ hand, active, mine, cw }: { hand: SeatHand; active: boolean; mine: boolean; cw: string }) {
   const net = hand.payout - hand.bet;
   return (
     <div className={`t21-hand ${active ? 'active' : ''} ${hand.result ? `r-${hand.result}` : ''}`} data-testid={mine ? 'my-hand' : 'cpu-hand'}>
-      <div className="t21-cards" style={{ ['--cw' as string]: cw }}>
+      <div className="t21-cards" style={{ ['--cw' as string]: cw, ['--n' as string]: hand.cards.length }}>
         {hand.cards.map((c) => (
           <CardFace key={c.id} card={c} noTag className="t21-in" />
         ))}
@@ -37,7 +37,7 @@ function Hand({ hand, active, mine, cw }: { hand: SeatHand; active: boolean; min
         <Total cards={hand.cards} />
         {hand.result ? (
           <em>
-            {RESULT[hand.result]}
+            {!mine && hand.result === 'blackjack' ? 'Win' : RESULT[hand.result]}
             {mine && net > 0 && ` +${fmt(net)}`}
           </em>
         ) : (
@@ -164,7 +164,7 @@ export function Table21() {
           </div>
         )}
         <section className="t21-dealer" aria-label="Dealer">
-          <div className="t21-cards" style={{ ['--cw' as string]: 'clamp(54px, 15vw, 84px)' }} data-testid="dealer-cards">
+          <div className="t21-cards" style={{ ['--cw' as string]: 'var(--cw-dealer)', ['--n' as string]: v.dealer.length }} data-testid="dealer-cards">
             {v.dealer.length === 0 && (
               <span className="shoe" aria-hidden="true">
                 <CardBack />
@@ -192,7 +192,7 @@ export function Table21() {
                 <strong>{t.names[s.id]}</strong>
                 <small>{fmt(s.chips)}</small>
                 {s.hands.map((h, i) => (
-                  <Hand key={i} hand={h} mine={false} active={false} cw="34px" />
+                  <Hand key={i} hand={h} mine={false} active={false} cw="var(--cw-cpu)" />
                 ))}
               </div>
             ))}
@@ -205,7 +205,7 @@ export function Table21() {
             </button>
           )}
           {mine.hands.map((h, i) => (
-            <Hand key={i} hand={h} mine active={!!myTurn && v.turnHand === i && mine.hands.length > 1} cw={mine.hands.length > 2 ? '46px' : mine.hands.length > 1 ? '58px' : 'clamp(66px, 18vw, 96px)'} />
+            <Hand key={i} hand={h} mine active={!!myTurn && v.turnHand === i && mine.hands.length > 1} cw={mine.hands.length > 2 ? 'var(--cw-many)' : mine.hands.length > 1 ? 'var(--cw-two)' : 'var(--cw-one)'} />
           ))}
         </section>
       </div>

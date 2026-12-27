@@ -318,7 +318,8 @@ export function Table() {
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const lastFocus = useRef(0);
   const isDesk = useMedia('(min-width: 1024px)');
-  const isTab = useMedia('(min-width: 601px)');
+  const isLand = useMedia('(orientation: landscape) and (max-height: 500px)'); // a phone on its side
+  const isTab = useMedia('(min-width: 601px)') && !isLand;
   const [vh, setVh] = useState(() => window.innerHeight);
   const handsId = useHands();
   const guide = useGuide();
@@ -550,7 +551,9 @@ export function Table() {
   const fan = handsId !== NO_HANDS && !spectator && n > 0 ? fanLayout(n, anc) : null;
   const fanMode = !!fan && fan.fits;
   const cw = fanMode
-    ? isDesk
+    ? isLand
+      ? Math.max(46, Math.min(70, Math.round(vh * 0.15)))
+      : isDesk
       ? Math.max(64, Math.min(112, Math.round(vh * 0.115)))
       : isTab
         ? Math.max(66, Math.min(112, Math.round(handW * 0.15)))

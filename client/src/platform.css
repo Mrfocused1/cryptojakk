@@ -350,7 +350,7 @@
 .city-credit { margin-top: 6px; font-size: 0.8rem; color: rgba(255, 255, 255, 0.66); }
 
 /* short, wide screens: the cloth gives way so that your own cards always fit */
-@media (min-width: 700px) and (max-height: 900px) {
+@media (min-width: 700px) and (min-height: 501px) and (max-height: 900px) {
   .t21-felt { padding-top: 8px; }
   .t21-felt .cloth { width: 540px; margin: -8px 0 -14px; }
   .t21-dealer, .t21-mine { zoom: 0.86; }
@@ -360,7 +360,6 @@
   .bet-ring { width: 150px; height: 150px; }
   .t21-dock { padding-top: 20px; padding-bottom: 16px; }
 }
-@media (max-width: 699px) and (max-height: 760px) { .t21-felt .cloth { width: 440px; } .bet-ring { width: 132px; height: 132px; } .t21-stack { margin-bottom: 6px; } }
 /* the forearm comes in from off-stage */
 .stage-hand { -webkit-mask-image: linear-gradient(#000 84%, transparent); mask-image: linear-gradient(#000 84%, transparent); }
 .model.hold { -webkit-mask-image: linear-gradient(90deg, transparent 1%, #000 15%); mask-image: linear-gradient(90deg, transparent 1%, #000 15%); }
@@ -377,3 +376,200 @@
   .spots { margin: 12px 0 10px; }
   .city-brief { min-height: 2.9em; margin-bottom: 10px; }
 }
+
+/* ================================================================== fitting real phones
+   Browser bars leave an iPhone about 390 x 664. The table must show the dealer, your cards and every button at once. */
+.t21 { --cw-dealer: clamp(54px, 15vw, 84px); --cw-one: clamp(66px, 18vw, 96px); --cw-two: 58px; --cw-many: clamp(32px, 8.6vw, 46px); --cw-cpu: 34px; }
+.switch2 button > span { white-space: nowrap; }
+@media (max-width: 379px) { .tour .long { display: none; } .pick-side > p { max-width: 50%; } .pick-cards { --cw: 50px; right: -14px; } }
+@media (max-width: 899px), (max-height: 500px) { .screen.page:not(.landing) > .deco-bottom, .body > .deco-bottom { display: none; } }
+.sit-table .cloth { width: max(108%, 430px); }
+.chairs { margin-top: 18px; }
+
+@media (max-width: 699px) and (max-height: 780px), (orientation: landscape) and (max-height: 500px) {
+  .t21 { --cw-dealer: 50px; --cw-one: 62px; --cw-two: 50px; --cw-cpu: 25px; }
+  .t21-felt { position: relative; padding: 10px 8px 8px; }
+  .t21-felt .cloth { width: 410px; margin: 0 0 -8px; }
+  .t21-status { font-size: 1.25rem; }
+  .t21-dealer { position: relative; }
+  .t21-dealer .t21-meta { margin-top: 3px; }
+  .t21-goal { padding-bottom: 6px; }
+  /* CPU players sit either side of the dealer */
+  .t21-others { position: absolute; left: 6px; right: 6px; top: 8px; display: flex; justify-content: space-between; gap: 4px; margin: 0; pointer-events: none; }
+  .t21-felt:has(.t21-goal) .t21-others { top: 36px; }
+  .t21-seat { width: 58px; font-size: 0.74rem; line-height: 1.2; }
+  .t21-seat strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t21-seat small { margin: 0; }
+  .t21-seat .t21-meta { flex-wrap: wrap; font-size: 0.72rem; gap: 2px 4px; }
+  .t21-seat .t21-hand + .t21-hand { display: none; }
+  .t21-seat .t21-meta em, .t21-seat .t21-total { font-size: 0.72rem; }
+  /* three or four CPU players: leave the middle to the dealer */
+  .t21-others:has(.t21-seat:nth-child(3)) .t21-seat { width: 46px; }
+  .t21-others .t21-seat:nth-child(2):nth-last-child(n + 2) { margin-right: auto; }
+  .t21-others:has(.t21-seat:nth-child(3)) { --cw-cpu: 20px; }
+  .bet-ring { width: 128px; height: 128px; padding-bottom: 16px; }
+  .bet-ring .pile { scale: 0.8; }
+  .bet-ring b { bottom: 13px; }
+  .t21-mine { gap: 12px; }
+  .t21-mine .t21-hand:not(:only-child) .pile { display: none; }
+  .t21-mine .t21-hand:not(:only-child) .t21-spot { min-height: 0; margin-top: 2px; font-size: 0.9rem; }
+  .t21-dock { padding-top: 18px; padding-bottom: calc(14px + var(--safe-b)); }
+  .t21-stack { margin-bottom: 7px; }
+  .t21-tip { margin-bottom: 11px; font-size: 0.88rem; line-height: 1.3; }
+  .chip-btn { width: 64px; height: 64px; }
+  .chip-row { max-width: 320px; margin-bottom: 11px; }
+  .t21-actions { grid-template-columns: repeat(4, 1fr); gap: 9px; }
+  .t21-actions .plaque { padding: 0 2px 2px; font-size: 1rem; }
+  .t21-over { gap: 9px; }
+}
+@media (max-width: 699px) and (max-height: 600px) {
+  .t21 { --cw-dealer: 44px; --cw-one: 54px; }
+  .t21-felt .cloth { width: 344px; margin: -4px 0 -10px; }
+  .t21-status { font-size: 1.1rem; }
+  .bet-ring { width: 104px; height: 104px; padding-bottom: 14px; }
+  .bet-ring .pile { scale: 0.66; }
+  .bet-ring b { font-size: 1rem; bottom: 10px; }
+  .chip-btn { width: 56px; height: 56px; }
+  .t21-dock .plaque { min-height: 48px; }
+}
+
+/* tour: the Play button stays on the first screen */
+@media (max-width: 899px) and (max-height: 780px) and (orientation: portrait) {
+  .deck { height: 196px; margin-top: 8px; }
+  .deck .city-card { width: 120px; margin-left: -60px; }
+  .rank-key { height: 42px; }
+  .city { padding-top: 6px; }
+  .city h2 { font-size: 1.9rem; }
+  .city-room { font-size: 1rem; margin: 0; }
+  .spots { margin: 8px 0 6px; }
+  .spots::before { top: 25px; }
+  .spot { gap: 3px; font-size: 0.88rem; }
+  .spot-ring { width: 50px; height: 50px; }
+  .spot-ring img { width: 44px; height: 44px; }
+  .city-brief { min-height: 2.6em; font-size: 0.96rem; line-height: 1.3; }
+}
+@media (max-width: 899px) and (max-height: 650px) and (orientation: portrait) {
+  .tour-top { padding-top: 8px; padding-bottom: 0; }
+  .deck { height: 144px; }
+  .deck .city-card { width: 86px; margin-left: -43px; }
+  .city h2 { font-size: 1.6rem; }
+  .spot-ring { width: 44px; height: 44px; }
+  .spot-ring img { width: 38px; height: 38px; }
+  .spots::before { top: 22px; }
+  .tour .plaque { min-height: 48px; }
+}
+
+/* home on short phones: both games on the first screen */
+@media (max-width: 639px) and (max-height: 700px) {
+  .landing .hero.cine:has(.pick) { padding-top: 82px; }
+  .pick-title { font-size: clamp(1.8rem, 8.4vw, 2.1rem); margin-bottom: 8px; }
+  .pick-side { padding: 12px 0 18px; }
+  .pick-side h2 { font-size: 2rem; }
+  .pick-side > p { margin: 4px 0 12px; font-size: 0.93rem; line-height: 1.35; }
+  .pick-side .plaque { min-height: 48px; }
+}
+/* tablets and phones on their side: the two games stand next to each other */
+@media (min-width: 640px) and (max-width: 859px) {
+  .landing .hero.cine:has(.pick) { min-height: 0; padding: 90px 24px 30px; }
+  .pick-title { max-width: none; margin-bottom: 16px; font-size: min(3.4rem, 13vh); }
+  .pick { grid-template-columns: 1fr 1fr; }
+  .pick-side { padding: 6px 20px 10px 0; }
+  .pick-side + .pick-side { border-top: 0; border-left: 2px solid rgba(225, 204, 148, 0.5); padding: 6px 0 10px 22px; }
+  .pick-side > p { max-width: 50%; }
+  .pick-cards { right: 4px; }
+}
+
+/* ---- phones on their side */
+@media (orientation: landscape) and (max-height: 500px) {
+  .screen .hdr:not(.gt-hdr) { min-height: 0; height: 50px; padding-block: 2px; }
+  .screen .hdr .logo-tile img { height: 40px; width: auto; }
+  .sticky-cta { position: static; background: none; }
+
+  .t21 { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) min(41%, 330px); }
+  .t21 > .hdr { grid-column: 1 / -1; }
+  .t21-felt { padding-top: 6px; }
+  .t21-felt .cloth { width: 360px; margin: -2px 0 -8px; }
+  .t21-others { left: 14px; right: 14px; }
+  .bet-ring { width: 112px; height: 112px; }
+  .t21-dock { display: flex; flex-direction: column; justify-content: center; padding: 12px 16px 14px 24px; padding-right: calc(16px + env(safe-area-inset-right, 0px)); overflow-y: auto; box-shadow: -10px 0 22px rgba(0, 0, 0, 0.5), inset 2px 0 1px rgba(255, 220, 170, 0.35); }
+  .t21-dock::before { left: 9px; right: auto; top: 0; bottom: 0; border-top: 0; border-left: 2px dashed rgba(226, 190, 130, 0.5); }
+  .t21-actions { grid-template-columns: 1fr 1fr; gap: 13px 10px; }
+
+  .page .body.tour-body { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); padding: 0 20px 6px; }
+  .tour-top { grid-column: 1; padding: 8px 0 0; }
+  .deck { grid-column: 1; height: auto; min-height: 0; margin: 6px 0 0 -20px; overflow: clip; }
+  .deck .city-card { width: 118px; margin-left: -59px; top: 6px; }
+  .ranks { grid-column: 1; }
+  .rank-key { height: 42px; }
+  .city { grid-area: 1 / 2 / 4 / 3; align-self: center; width: 100%; margin: 0; padding: 0 0 0 24px; }
+  .city h2 { font-size: 1.9rem; }
+  .city-room { font-size: 0.98rem; margin: 0; }
+  .spots { margin: 8px 0 6px; }
+  .spots::before { top: 25px; }
+  .spot { gap: 3px; font-size: 0.86rem; }
+  .spot-ring { width: 50px; height: 50px; }
+  .spot-ring img { width: 44px; height: 44px; }
+  .city-brief { min-height: 0; margin-bottom: 9px; font-size: 0.94rem; line-height: 1.3; }
+  .city-rank { margin-top: 13px; font-size: 0.82rem; }
+  .city-credit { margin-top: 2px; font-size: 0.74rem; }
+
+  .page .body.hands-room { grid-template-columns: 1fr 1fr; align-items: start; }
+  .stage-hand { position: sticky; top: 0; height: calc(100dvh - 54px); min-height: 0; }
+  .hand-info { padding: 14px 20px; }
+
+  /* UK7: the piles on the left, your hand and buttons on the right */
+  .gt-screen .hdr.gt-hdr { padding-block: 2px 0; }
+  .gt-screen .hdr.gt-hdr .logo-tile img { height: 42px; }
+  .gt-body { padding: 0 16px 8px; max-width: none; }
+  .gt-body > .rules-chips { display: none; }
+  .gt-seats { width: 50%; margin-bottom: -40px; }
+  .gt-seat { --fcw: 24px; flex-basis: 160px; }
+  .gt-table { flex: none; min-height: calc(100dvh - 64px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: min-content; align-content: center; justify-items: center; column-gap: 14px; padding: 52px 14px 12px; }
+  .gt-table > :not(.gt-frame, .gt-play) { grid-column: 1; }
+  .gt-play { grid-column: 2; grid-row: 1 / span 8; align-self: center; margin-top: -38px; }
+  .gt-centre { --cw: clamp(56px, 18vh, 72px); gap: 14px; }
+  .gt-suit-disc { width: 48px; height: 48px; }
+  .gt-caption { margin: 12px 0 6px; font-size: 0.66rem; letter-spacing: 0.08em; }
+  .gt-btn { min-height: 44px; padding-right: 8px; letter-spacing: 0.04em; font-size: 0.8rem; }
+  .gt-btn.jakk-btn .gt-btn-badge { display: none; }
+  .gt-btn.jakk-btn .jakk-l { overflow: visible; white-space: nowrap; }
+}
+/* UK7 on the smallest phones: every button above the fold */
+@media (max-width: 600px) and (max-height: 600px) {
+  .gt-table { padding: 44px 10px 10px; }
+  .gt-centre { --cw: 60px; }
+  .gt-screen .preview { margin-block: 0; }
+}
+
+.t21-seat .t21-total { white-space: nowrap; }
+@media (max-width: 899px) { .ranks { position: relative; z-index: 2; } }
+@media (max-width: 899px) and (max-height: 650px) and (orientation: portrait) { .deck { overflow: clip; overflow-clip-margin: 0px; } }
+@media (max-width: 379px) { .t21-actions .plaque { font-size: 0.86rem; letter-spacing: -0.01em; } }
+@media (max-width: 699px) and (max-height: 780px), (orientation: landscape) and (max-height: 500px) { .t21-seat .t21-total { min-width: 26px; padding-inline: 4px; letter-spacing: -0.02em; } }
+@media (max-width: 600px) { .gt-centre { margin-bottom: 14px; } }
+@media (min-width: 640px) and (orientation: landscape) and (max-height: 500px) {
+  .landing .hero.cine:has(.pick) { padding: 66px 24px 16px; }
+  .pick-title { font-size: 2.1rem; margin-bottom: 8px; }
+  .pick-side h2 { font-size: 2.1rem; }
+  .pick-side > p { margin: 4px 0 12px; font-size: 0.93rem; line-height: 1.35; max-width: 52%; }
+  .sit-table .cloth { width: 430px; }
+}
+
+/* long hands tuck their cards closer together instead of running into their neighbours */
+@media (max-width: 699px), (orientation: landscape) and (max-height: 500px) {
+  .t21-cards { --fit: 170px; --squeeze: calc((var(--fit) - var(--n, 2) * var(--cw)) / max(var(--n, 2) - 1, 1)); }
+  .t21-cards > .card + .card { margin-left: min(calc(var(--cw) * -0.5), var(--squeeze)); }
+  .t21-dealer .t21-cards { --fit: clamp(96px, calc(100vw - 222px), 180px); }
+  .t21-dealer .t21-cards > .card + .card { margin-left: min(calc(var(--cw) * -0.16), var(--squeeze)); }
+  .t21-mine:has(.t21-hand:nth-child(2)) .t21-cards { --fit: 128px; }
+  .t21-mine:has(.t21-hand:nth-child(3)) { gap: 10px; }
+  .t21-mine:has(.t21-hand:nth-child(3)) .t21-cards { --fit: clamp(64px, 18.5vw, 78px); }
+  .t21-mine:has(.t21-hand:nth-child(3)) .t21-hand { width: clamp(66px, 19vw, 80px); }
+  .t21-mine:has(.t21-hand:nth-child(3)) .t21-meta { flex-wrap: wrap; gap: 0 5px; }
+  .t21-mine:has(.t21-hand:nth-child(3)) .t21-meta em { font-size: 0.84rem; white-space: nowrap; }
+  .t21-mine:has(.t21-hand:nth-child(3)) .t21-hand:has(em) .t21-spot { display: none; }
+  .t21-seat .t21-cards { --fit: 44px; }
+  .t21-seat .soft, .t21-mine:has(.t21-hand:nth-child(3)) .soft { display: none; }
+}
+@media (max-width: 699px) and (max-height: 600px) { .t21-mine .t21-hand:only-child .t21-spot { bottom: 20px; } .t21-mine .t21-hand:only-child .pile { scale: 0.75; transform-origin: 50% 100%; } }
+@media (orientation: landscape) and (max-height: 500px) { .gt-play .gt-btn .gt-btn-badge { display: none; } .gt-play .gt-btn { padding-inline: 8px; } .gt-play .gt-btn > span { padding: 0; } }

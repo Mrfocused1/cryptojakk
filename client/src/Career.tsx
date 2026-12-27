@@ -122,8 +122,8 @@ export function CareerPage({ game }: { game: GameId }) {
           <h1>World Tour</h1>
           <div className="switch2" role="tablist" aria-label="Game">
             {(['uk7', 'bj21'] as const).map((g) => (
-              <button key={g} role="tab" aria-selected={game === g} onClick={() => navigate(g === 'uk7' ? '/career' : '/career/21')}>
-                <SuitIcon suit={GAME_SUIT[g]} /> {g === 'uk7' ? 'UK7' : 'Blackjack 21'}
+              <button key={g} role="tab" aria-label={g === 'uk7' ? 'UK7' : 'Blackjack 21'} aria-selected={game === g} onClick={() => navigate(g === 'uk7' ? '/career' : '/career/21')}>
+                <SuitIcon suit={GAME_SUIT[g]} /> {g === 'uk7' ? 'UK7' : <span><span className="long">Blackjack </span>21</span>}
               </button>
             ))}
           </div>
