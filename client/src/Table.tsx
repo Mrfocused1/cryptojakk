@@ -21,7 +21,9 @@ import { TimerReadout, TimerRing } from './Timer';
 import { causeText, openingNote, previewFor } from './describe';
 import { act, leaveRoom, useApp, type ClientTimer, type Flight, type Reach } from './store';
 import { removeFlight, removeReach } from './fx';
-import { isReduced, useHands } from './prefs';
+import { isReduced, useHands, useGuide } from './prefs';
+import { chooseBotAction } from '@shared/ai';
+import { GuidePanel } from './GuidePanel';
 import { CARD_RATIO, NO_HANDS, anchorsFor, fanExtent, fanLayout, handImage } from './hands';
 import { playSfx, unlockAudio } from './sound';
 
@@ -193,8 +195,8 @@ function Seat({ player, count, active, jakk, dealing, slot, dealer, out, provisi
           </i>
         )}
         {jakk && (
-          <span className="jakk-badge" data-testid="seat-jakk" title="JAKK declared">
-            JAKK!
+          <span className="jakk-badge" data-testid="seat-jakk" title="Last Cards called">
+            Last Cards!
           </span>
         )}
       </div>
@@ -250,6 +252,8 @@ function TableFrame() {
 // ------------------------------------------------------------------ hand
 
 interface HandCardProps {
+  /** Suggested by the Guide. */
+  guided?: boolean;
   card: Card;
   index: number;
   left: number;
@@ -271,12 +275,12 @@ interface HandCardProps {
   onTap: (c: Card) => void;
 }
 
-function HandCard({ card, index, left, top, z, legal, dim, selected, cover, order, shake, hint, fresh, dealing, view, rot = 0, fan = false, onTap }: HandCardProps) {
-  const label = `${cardName(card)}${selected ? `, selected, play order ${order}` : cover ? ', can cover the Queen' : legal ? ', playable' : dim ? ', not playable' : ''}`;
+function HandCard({ card, index, left, top, z, legal, dim, selected, cover, order, shake, hint, fresh, dealing, view, rot = 0, fan = false, guided = false, onTap }: HandCardProps) {
+  const label = `${cardName(card)}${selected ? `, selected, play order ${order}` : cover ? ', can cover the Queen' : guided ? ', suggested by the Guide' : legal ? ', playable' : dim ? ', not playable' : ''}`;
   const cls = ['hc', legal ? 'legal' : '', cover ? 'cover' : '', dim ? 'dim' : '', selected ? 'selected' : '', shake ? 'shake' : '', fresh !== undefined ? 'fresh' : '', dealing ? 'dealt' : ''].filter(Boolean).join(' ');
   const style: CSSProperties = { left, top, zIndex: z, rotate: rot ? `${rot.toFixed(2)}deg` : undefined, ...(fan ? { transformOrigin: '50% 50%' } : {}), ['--i' as string]: index, ['--d' as string]: `${fresh ?? 0}ms` };
   return (
-    <button className={cls} style={style} data-hand-card={card.id} data-rot={fan ? rot.toFixed(2) : undefined} data-legal={legal ? 'true' : 'false'} data-selected={selected ? 'true' : 'false'} data-cover={cover ? 'true' : 'false'} aria-label={label} aria-pressed={selected} onClick={() => onTap(card)}>
+    <button className={`${cls} ${guided ? 'guided' : ''}`} style={style} data-hand-card={card.id} data-rot={fan ? rot.toFixed(2) : undefined} data-legal={legal ? 'true' : 'false'} data-selected={selected ? 'true' : 'false'} data-cover={cover ? 'true' : 'false'} aria-label={label} aria-pressed={selected} onClick={() => onTap(card)}>
       <CardFace card={card} rules={view.rules} />
       {selected && order > 0 && (
         <span className="order" data-testid="order-badge">
@@ -317,6 +321,8 @@ export function Table() {
   const isTab = useMedia('(min-width: 601px)');
   const [vh, setVh] = useState(() => window.innerHeight);
   const handsId = useHands();
+  const guide = useGuide();
+  const [guideOpen, setGuideOpen] = useState(false);
   const [below, setBelow] = useState(0); // how far the forearm may run below the hand zone (to the table's lower edge)
   useEffect(() => {
     const on = () => setVh(window.innerHeight);
@@ -521,7 +527,7 @@ export function Table() {
     unlockAudio();
     if (jakkState === 'off') return;
     if (declared) {
-      say(myTurn ? 'JAKK is live this turn' : 'JAKK declared: it covers your next turn only');
+      say(myTurn ? 'Last Cards is live this turn' : 'Last Cards called: it covers your next turn only');
       return;
     }
     if (!myTurn) {
@@ -530,7 +536,7 @@ export function Table() {
     }
     // On your own turn a standalone declaration is refused; the flag travels with your move and covers the turn after.
     setArmed((a) => !a);
-    say(armed ? 'JAKK will not be sent with your move' : 'JAKK will be sent with your move. It covers your NEXT turn only');
+    say(armed ? 'Last Cards will not be sent with your move' : 'Last Cards will be sent with your move. It covers your NEXT turn only');
   }
 
   // ---- hand geometry: thin flat cards with a light overlap; phones fan them on a gentle arc
@@ -628,7 +634,7 @@ export function Table() {
       }
       return;
     }
-    if (rulesOpen || menuOpen || confirmLeave || historyOpen) {
+    if (guideOpen || rulesOpen || menuOpen || confirmLeave || historyOpen) {
       if (k === '?' && rulesOpen) setRulesOpen(false);
       return;
     }
@@ -761,12 +767,12 @@ export function Table() {
     else if (spectator) text = watchers.length ? `Also watching: ${watchers.map((w) => w.name).join(', ')}` : "You'll be dealt in next hand";
     else if (sittingOut) text = 'Your cards went back into the deck. You rejoin next hand';
     else if (iAmProvisional) text = 'If the pickup is absorbed, you win the hand';
-    else if (declared) text = myTurn ? 'JAKK is live this turn. It expires after this turn' : 'JAKK declared - expires after your next turn';
+    else if (declared) text = myTurn ? 'Last Cards is live this turn. It expires after this turn' : 'Last Cards called - expires after your next turn';
     else if (myTurn && view.awaitingSuit) text = 'Name a suit for the opening Ace';
     else if (myTurn && view.coverNeeded) text = `Cover the opening Queen with ${view.rules.flexibleQueenCover ? 'any card' : `a ${SUIT_NAME[view.topDiscard.suit].replace(/s$/, '')} or another Queen`} as your first card`;
     else if (myTurn && penalty) text = `${penaltyReason(penalty, view.rules)}. You can also play several defence cards together`;
     else if (myTurn) text = 'Tap a lit card to start. Add more for a run or a same-rank set, then Play';
-    else if (handCount <= 3 && jakkOn) text = 'Going out on your next turn? Tap JAKK first';
+    else if (handCount <= 3 && jakkOn) text = 'Going out on your next turn? Tap Last Cards first';
     else text = `${turnPlayer?.name ?? 'Someone'} is on the move`;
     if (!myTurn && !declared && handCount <= 3 && jakkOn) tone = 'jakk';
     previewEl = (
@@ -775,6 +781,21 @@ export function Table() {
       </div>
     );
   }
+
+  const tip = guide && myTurn ? chooseBotAction(view, { declareJakk: true }) : null;
+  const tipIds = tip?.type === 'play' ? tip.cardIds : [];
+  // Light the next card of the suggestion, as long as the player is following it.
+  const following = sel.every((id, i) => tipIds[i] === id);
+  const guided = new Set(following ? tipIds.slice(sel.length, sel.length + 1) : []);
+  const names = (ids: string[]) => ids.map((id) => cardName({ rank: id.slice(0, -1) as Card['rank'], suit: id.slice(-1) as Card['suit'] })).join(', then ');
+  const callNow = !!tip && 'declareJakk' in tip && !!tip.declareJakk;
+  const advice = !tip
+    ? null
+    : tip.type === 'play'
+      ? { title: `Play ${names(tipIds)}`, text: `${tip.suit ? `Name ${SUIT_NAME[tip.suit]}. ` : ''}${callNow ? 'Call Last Cards with this move: you could go out next turn.' : tipIds.length > 1 ? 'These connect, so you shed them all in one turn.' : 'This is your strongest legal card right now.'}` }
+      : tip.type === 'chooseSuit'
+        ? { title: `Name ${SUIT_NAME[tip.suit]}`, text: 'You hold the most of it.' }
+        : { title: view.penalty ? `Pick up ${view.penalty.amount}` : 'Draw a card', text: view.penalty ? 'You have no 2 or Jack to answer with.' : 'Nothing in your hand matches the pile.' };
 
   const feedText = hint?.text ?? feed?.text ?? defaultFeed(view, nameOf);
   const drawLabel = penalty && myTurn ? `Pick up ${penalty.amount}` : 'Draw';
@@ -818,7 +839,7 @@ export function Table() {
         }
         extra={
           <>
-            <button className="hdr-btn gt-icon" aria-label="How to play" title="How to play (?)" onClick={() => setRulesOpen(true)}>
+            <button className="hdr-btn gt-icon" aria-label="Guide" title="Guide" data-testid="guide-btn" onClick={() => setGuideOpen(true)}>
               <Icon name="help" />
             </button>
           </>
@@ -962,6 +983,7 @@ export function Table() {
                                 fresh={freshDelay[c.id]}
                                 dealing={dealing}
                                 view={view}
+                                guided={guided.has(c.id)}
                                 onTap={tapCard}
                               />
                             );
@@ -1002,6 +1024,7 @@ export function Table() {
                           fresh={freshDelay[c.id]}
                           dealing={dealing}
                           view={view}
+                          guided={guided.has(c.id)}
                           onTap={tapCard}
                         />
                       );
@@ -1026,16 +1049,16 @@ export function Table() {
               aria-keyshortcuts="J"
               aria-label={
                 jakkState === 'declared'
-                  ? 'JAKK declared. It expires after your next turn'
+                  ? 'Last Cards called. It expires after your next turn'
                   : jakkState === 'armed'
-                    ? 'JAKK will be sent with your move. Tap to cancel'
+                    ? 'Last Cards will be sent with your move. Tap to cancel'
                     : jakkState === 'arm'
-                      ? 'Send JAKK with your move'
-                      : 'Declare JAKK for your next turn'
+                      ? 'Send Last Cards with your move'
+                      : 'Call Last Cards for your next turn'
               }
             >
               <img className="gt-btn-badge" src="/art/icon-spade.webp" alt="" width="32" height="32" draggable={false} />
-              <span className="jakk-l">{jakkState === 'declared' || jakkState === 'armed' ? 'JAKK ✓' : 'JAKK'}</span>
+              <span className="jakk-l">{jakkState === 'declared' || jakkState === 'armed' ? 'Last Cards ✓' : 'Last Cards'}</span>
               <small className="jakk-sub">{jakkState === 'declared' ? (myTurn ? 'live this turn' : 'expires after next turn') : jakkState === 'armed' ? 'sent with your move' : jakkState === 'arm' ? 'with your move' : jakkState === 'available' ? 'tap to declare' : ''}</small>
               <Kbd k="J" />
             </button>
@@ -1144,6 +1167,8 @@ export function Table() {
           ))}
         </div>
       </Sheet>
+
+      <GuidePanel open={guideOpen} onClose={() => setGuideOpen(false)} game="uk7" advice={advice} />
 
       <Sheet open={rulesOpen} onClose={() => setRulesOpen(false)} title="How to play" tall>
         <HowToPlayContent />

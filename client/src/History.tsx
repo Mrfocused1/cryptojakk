@@ -23,7 +23,7 @@ export function HistoryPanel({ className = '' }: { className?: string }) {
     let lines = h.kind === 'deal' ? [{ text: `Hand ${h.hand} dealt`, tone: 'info' }] : describeEvents(h.events, ctx);
     if (lines.length === 0 && h.kind !== 'deal') {
       const who = h.playerId ? (h.playerId === ctx.me ? 'You' : ctx.nameOf(h.playerId)) : 'Someone';
-      lines = [{ text: `${who} ${h.kind === 'declareJakk' ? 'declared JAKK' : h.kind === 'chooseSuit' ? 'chose a suit' : 'made a move'}`, tone: 'info' }];
+      lines = [{ text: `${who} ${h.kind === 'declareJakk' ? 'called Last Cards' : h.kind === 'chooseSuit' ? 'chose a suit' : 'made a move'}`, tone: 'info' }];
     }
     return { key: `${h.hand}-${h.seq}`, lines, tag: KIND_TAG[h.kind], seq: h.seq, hand: h.hand };
   });

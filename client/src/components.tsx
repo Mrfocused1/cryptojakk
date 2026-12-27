@@ -278,7 +278,7 @@ export const SHORTCUTS: Array<{ keys: string[]; text: string }> = [
   { keys: ['Backspace'], text: 'Remove the last selected card' },
   { keys: ['P'], text: 'Play the selection' },
   { keys: ['D'], text: 'Draw / take the pickup' },
-  { keys: ['J'], text: 'Toggle JAKK' },
+  { keys: ['J'], text: 'Toggle Last Cards' },
   { keys: ['Esc'], text: 'Clear selection / close' },
   { keys: ['?'], text: 'How to play' },
 ];
@@ -518,7 +518,7 @@ export function AppHeader({
             <Icon name="help" className="row-ico" />
             <span className="row-t">
               <strong>How to Play</strong>
-              <small>Cards, sequences, JAKK and house rules</small>
+              <small>Cards, sequences, Last Cards and house rules</small>
             </span>
             <Icon name="next" className="row-go" />
           </button>

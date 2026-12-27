@@ -110,12 +110,12 @@ export function HowToPlayContent() {
         </section>
         <section className="how-jakk">
           <img className="how-jakk-badge" src="/art/icon-spade.webp" alt="" width="64" height="64" draggable={false} />
-          <h3 className="how-h">Say JAKK!</h3>
+          <h3 className="how-h">Say Last Cards!</h3>
           <p>
-            Declare <b>JAKK</b> <b>before the turn you go out on</b>. Tap JAKK while it is not your turn, or tick it together with your move. It covers <b>your next turn only</b>; if you don't finish on it, it expires and you can declare again.
+            Declare <b>Last Cards</b> <b>before the turn you go out on</b>. Tap Last Cards while it is not your turn, or tick it together with your move. It covers <b>your next turn only</b>; if you don't finish on it, it expires and you can declare again.
           </p>
           <p>
-            You <b>can</b> go out on a power card (a 2, 8, Jack, King or Ace) unless the house rules turn that off. Empty your hand <b>without</b> a live JAKK and the cards stay played, but you pick up <b>{R.finishPenalty}</b> and stay in. The same happens if your last card is a Queen, or (with two players) a King or an 8.
+            You <b>can</b> go out on a power card (a 2, 8, Jack, King or Ace) unless the house rules turn that off. Empty your hand <b>without</b> a live Last Cards call and the cards stay played, but you pick up <b>{R.finishPenalty}</b> and stay in. The same happens if your last card is a Queen, or (with two players) a King or an 8.
           </p>
         </section>
         <section className="how-run">

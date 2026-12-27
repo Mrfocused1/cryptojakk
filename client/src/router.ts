@@ -5,6 +5,10 @@ export type Route =
   | { name: 'friends' }
   | { name: 'ai' }
   | { name: 'how' }
+  | { name: 'bj21' }
+  | { name: 'career'; game: 'uk7' | 'bj21' }
+  | { name: 'progress' }
+  | { name: 'hands' }
   | { name: 'profile' }
   | { name: 'join'; code: string }
   | { name: 'play' }
@@ -19,6 +23,16 @@ export function parsePath(path: string): Route {
       return { name: 'friends' };
     case '/ai':
       return { name: 'ai' };
+    case '/blackjack-21':
+      return { name: 'bj21' };
+    case '/career':
+      return { name: 'career', game: 'uk7' };
+    case '/career/21':
+      return { name: 'career', game: 'bj21' };
+    case '/progress':
+      return { name: 'progress' };
+    case '/hands':
+      return { name: 'hands' };
     case '/how-to-play':
       return { name: 'how' };
     case '/profile':

@@ -20,6 +20,9 @@ import { type Identity, getToken, loadIdentity, randomGuest, saveIdentity } from
 import { navigate } from './router';
 import { readStore, removeStore, writeStore } from './storage';
 import { playSfx, vibrate } from './sound';
+import { record, recordStage } from './profile';
+import type { BotLevel } from '@shared/ai';
+import { uk7Stage } from '@shared/progress';
 
 /** 'unavailable': the multiplayer server could not be reached at all (never opened a connection this page load). */
 export type ConnStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'taken' | 'unavailable';
@@ -102,6 +105,8 @@ export interface AppState {
   unsupported: boolean;
   /** A saved friends room is being resumed and its state has not arrived yet. */
   resuming: boolean;
+  /** The solo game on screen is this World Tour stage. */
+  career: { venue: number; stage: number } | null;
 }
 
 let state: AppState = {
@@ -128,6 +133,7 @@ let state: AppState = {
   history: null,
   unsupported: false,
   resuming: false,
+  career: null,
 };
 
 const listeners = new Set<() => void>();
@@ -405,7 +411,9 @@ function leaveRoomLocally(): void {
   clearLocal();
   clearGame();
   patch({ room: null, rematchRequested: false });
-  navigate('/', { replace: true });
+  const toTour = state.career !== null;
+  patch({ career: null });
+  navigate(toTour ? '/career' : '/', { replace: true });
 }
 
 function handle(msg: ServerMessage): void {
@@ -438,6 +446,9 @@ function handle(msg: ServerMessage): void {
       const room = msg.room;
       const was = state.room;
       patch({ room, joining: false, joinError: null, resuming: false });
+      if (state.career && room.phase === 'finished' && was?.phase !== 'finished' && room.matchWinner === state.playerId) {
+        recordStage('uk7', state.career.venue, state.career.stage, `uk7:${room.code}`);
+      }
       if (room.mode === 'friends') writeStore(FRIENDS_ROOM_KEY, room.code);
       if (room.phase === 'lobby' || room.phase === 'rematch') {
         clearGame();
@@ -454,6 +465,9 @@ function handle(msg: ServerMessage): void {
       // Capture DOM geometry for animations BEFORE the new view is rendered.
       const start = msg.resync ? null : planEvents(msg.events, prev, msg.view, state.room);
       patch({ view: msg.view, timer: readTimer(msg) });
+      if (!msg.resync && msg.view.handOver && prev && !prev.handOver && !msg.view.spectator && state.room) {
+        record({ game: 'uk7', id: `${state.room.code}:${state.room.handNumber}:${Date.now()}`, at: new Date(), won: msg.view.winner === msg.view.you });
+      }
       if (historyWatch) send({ type: 'requestHistory' });
       if (start) {
         if (msg.view.version === 0) {
@@ -583,12 +597,20 @@ function onMultiplayerRoute(): boolean {
 
 // ------------------------------------------------------------------ solo (client-side)
 
-function newLocal(): LocalGame {
+interface SoloSetup {
+  level?: BotLevel;
+  names?: string[];
+  career?: { venue: number; stage: number } | null;
+}
+
+function newLocal(setup: SoloSetup = {}): LocalGame {
   disconnect();
   const id = ensureIdentity();
   local?.close();
   const game: LocalGame = new LocalGame({
     profile: { name: id.name, avatar: id.avatar },
+    botLevel: setup.level,
+    botNames: setup.names,
     // Deliver like a network would: asynchronously, in order.
     onMessage: (m) => {
       setTimeout(() => {
@@ -597,12 +619,12 @@ function newLocal(): LocalGame {
     },
     onPersist: (save) => {
       if (local !== game) return;
-      if (save) writeStore(LOCAL_SAVE_KEY, JSON.stringify({ at: Date.now(), save }));
+      if (save) writeStore(LOCAL_SAVE_KEY, JSON.stringify({ at: Date.now(), save, setup }));
       else removeStore(LOCAL_SAVE_KEY);
     },
   });
   local = game;
-  patch({ playerId: game.playerId, conn: 'idle' });
+  patch({ playerId: game.playerId, conn: 'idle', career: setup.career ?? null });
   return game;
 }
 
@@ -615,19 +637,19 @@ function clearLocal(): void {
   }
 }
 
-function startLocal(botCount: number, houseRules?: Partial<HouseRules>, options?: Partial<MatchOptions>): void {
-  newLocal().handle({ type: 'createRoom', mode: 'ai', botCount, ...(houseRules ? { houseRules } : {}), ...(options ? { options } : {}) });
+function startLocal(botCount: number, houseRules?: Partial<HouseRules>, options?: Partial<MatchOptions>, setup?: SoloSetup): void {
+  newLocal(setup).handle({ type: 'createRoom', mode: 'ai', botCount, ...(houseRules ? { houseRules } : {}), ...(options ? { options } : {}) });
 }
 
-function loadLocalSave(): RoomSave | null {
+function loadLocalSave(): { save: RoomSave; setup: SoloSetup } | null {
   const raw = readStore(LOCAL_SAVE_KEY);
   if (!raw) return null;
   try {
-    const o = JSON.parse(raw) as { at?: number; save?: RoomSave };
+    const o = JSON.parse(raw) as { at?: number; save?: RoomSave; setup?: SoloSetup };
     const sv = o.save;
     if (!sv || typeof o.at !== 'number' || Date.now() - o.at > LOCAL_SAVE_MAX_AGE_MS) throw new Error('stale');
     if (sv.mode !== 'ai' || !Array.isArray(sv.seats) || sv.seats.length < 2 || (sv.phase !== 'playing' && sv.phase !== 'handOver' && sv.phase !== 'finished') || !sv.state || !isCompatibleSave(sv)) throw new Error('bad');
-    return sv;
+    return { save: sv, setup: o.setup ?? {} };
   } catch {
     removeStore(LOCAL_SAVE_KEY);
     return null;
@@ -638,8 +660,16 @@ export function playNow(): void {
   startLocal(1);
 }
 
-export function playAI(botCount: number, houseRules?: Partial<HouseRules>, options?: Partial<MatchOptions>): void {
-  startLocal(Math.max(1, Math.min(MAX_BOTS_AI_MODE, botCount)), houseRules, options);
+export function playAI(botCount: number, houseRules?: Partial<HouseRules>, options?: Partial<MatchOptions>, level?: BotLevel): void {
+  startLocal(Math.max(1, Math.min(MAX_BOTS_AI_MODE, botCount)), houseRules, options, { level });
+}
+
+/** World Tour stage: fixed standard rules, named opponents. */
+export function playCareer(venue: number, stage: number): void {
+  const s = uk7Stage(venue, stage);
+  clearGame();
+  patch({ room: null });
+  startLocal(s.opponents, undefined, { handsToWin: s.handsToWin }, { level: s.level, names: s.names, career: { venue, stage } });
 }
 
 export function createFriendsRoom(): void {
@@ -692,7 +722,7 @@ export function boot(): void {
   const save = onMultiplayerRoute() ? null : loadLocalSave(); // an invite link wins over an old solo game
   if (save) {
     try {
-      newLocal().restore(save);
+      newLocal(save.setup).restore(save.save);
       return;
     } catch {
       // A save that cannot be rebuilt (corrupt, or from an incompatible version): drop it and start clean.

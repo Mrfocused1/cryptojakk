@@ -4,6 +4,10 @@ import type { RoomSnapshot } from '@shared/protocol';
 import { Avatar, ChipStack, Icon, useMedia } from './components';
 import { leaveRoom, nextHand, rematch, useApp } from './store';
 import { playSfx, vibrate } from './sound';
+import { STAGES, VENUES, stageUnlocked } from '@shared/progress';
+import { AwardLine } from './Progress';
+import { useProfile } from './profile';
+import { playCareer } from './store';
 
 function Confetti() {
   const bits = Array.from({ length: 28 }, (_, i) => {
@@ -34,7 +38,10 @@ const REASON_TEXT: Record<string, string> = {
 };
 
 export function Results({ view, room }: { view: PlayerView; room: RoomSnapshot }) {
-  const { rematchRequested } = useApp();
+  const { rematchRequested, career } = useApp();
+  const profile = useProfile();
+  const nextUp = career && (career.stage < 2 ? { venue: career.venue, stage: career.stage + 1 } : { venue: career.venue + 1, stage: 0 });
+  const canAdvance = !!nextUp && nextUp.venue < VENUES.length && stageUnlocked(profile.career.uk7, nextUp.venue, nextUp.stage);
   const me = view.you;
   const target = room.options.handsToWin;
   const finished = room.phase === 'finished';
@@ -75,6 +82,10 @@ export function Results({ view, room }: { view: PlayerView; room: RoomSnapshot }
     kicker = iWonHand ? 'You win the hand!' : `Hand ${room.handNumber} over`;
     title = !handWinner ? (view.handOver?.reason === 'deckExhausted' ? 'No winner: deck ran out' : 'No winner this hand') : iWonHand ? 'Hand cleared!' : `${nameOf(handWinner)} wins the hand`;
   }
+  if (career && finished) {
+    kicker = `${VENUES[career.venue].city} · ${STAGES[career.stage]}`;
+    title = iWon ? (career.stage === 2 ? `${VENUES[career.venue].trophy} won!` : 'Stage cleared!') : `${nameOf(matchWinner)} wins`;
+  }
   return (
     <div className="results-wrap" data-testid="results" data-phase={room.phase}>
       <div className={`results ${iWon ? 'win' : ''}`} role="dialog" aria-modal="true" aria-label={kicker}>
@@ -110,10 +121,15 @@ export function Results({ view, room }: { view: PlayerView; room: RoomSnapshot }
             </li>
           ))}
         </ul>
+        <AwardLine />
         <div className="results-actions">
-          {finished ? (
+          {finished && career && iWon && canAdvance && nextUp ? (
+            <button ref={primaryRef} className="pill primary wide" data-testid="next-stage" onClick={() => playCareer(nextUp.venue, nextUp.stage)}>
+              {nextUp.stage === 0 ? `On to ${VENUES[nextUp.venue].city}` : STAGES[nextUp.stage]} <Icon name="next" />
+            </button>
+          ) : finished ? (
             <button ref={primaryRef} className="pill primary wide" data-testid="rematch" onClick={rematch} disabled={rematchRequested && room.mode === 'friends'}>
-              {rematchRequested && room.mode === 'friends' ? 'Waiting...' : <>Rematch <Icon name="next" /></>}
+              {rematchRequested && room.mode === 'friends' ? 'Waiting...' : <>{career && !iWon ? 'Try again' : 'Rematch'} <Icon name="next" /></>}
             </button>
           ) : (
             <button ref={primaryRef} className="pill primary wide" data-testid="next-hand" onClick={nextHand} disabled={!isHost || pending}>
@@ -121,7 +137,7 @@ export function Results({ view, room }: { view: PlayerView; room: RoomSnapshot }
             </button>
           )}
           <button className="pill secondary wide" data-testid="leave" onClick={leaveRoom}>
-            Leave
+            {career ? 'World Tour' : 'Leave'}
           </button>
         </div>
       </div>

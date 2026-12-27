@@ -11,6 +11,7 @@ import '@fontsource/playfair-display/latin-800.css';
 import '@fontsource/playfair-display/latin-700-italic.css';
 import './src/styles.css';
 import './src/game.css';
+import './src/platform.css';
 import { App } from './src/App';
 import { boot } from './src/store';
 

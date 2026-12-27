@@ -218,7 +218,7 @@ function moveTurn(s: GameState, steps: number, rng: Rng, events: GameEvent[]): v
   }
 }
 
-/** Everything that happens when an actor's turn-ending action is done (turn movement + JAKK bookkeeping). */
+/** Everything that happens when an actor's turn-ending action is done (turn movement + Last Cards bookkeeping). */
 function finishTurn(
   s: GameState,
   pid: PlayerId,
@@ -266,10 +266,10 @@ export function applyAction(state: GameState, action: Action, rng: Rng): ApplyRe
   const myTurn = state.players[state.turn] === pid;
 
   if (action.type === 'declareJakk') {
-    if (!rules.jakkEnabled) return reject('JAKK_DISABLED', 'JAKK is not used in this game');
-    if (myTurn) return reject('JAKK_NOT_ALLOWED', 'Declare JAKK before your turn, or together with your move');
+    if (!rules.jakkEnabled) return reject('JAKK_DISABLED', 'Last Cards is not used in this game');
+    if (myTurn) return reject('JAKK_NOT_ALLOWED', 'Call Last Cards before your turn, or together with your move');
     if (state.hands[pid].length === 0) return reject('JAKK_NOT_ALLOWED', 'You have no cards left');
-    if (state.jakk[pid]) return reject('JAKK_ALREADY_DECLARED', 'You already declared JAKK for your next turn');
+    if (state.jakk[pid]) return reject('JAKK_ALREADY_DECLARED', 'You already declared Last Cards for your next turn');
     const s = cloneState(state);
     s.jakk[pid] = true;
     s.version = state.version + 1;
@@ -359,7 +359,7 @@ export function applyAction(state: GameState, action: Action, rng: Rng): ApplyRe
         const messages = {
           queen: 'A Queen must be covered: it cannot be your last card',
           kingEight: 'In a 2-player game a King or 8 cannot be your last card',
-          noJakk: 'You must declare JAKK before the turn you finish on',
+          noJakk: 'You must call Last Cards before the turn you finish on',
         } as const;
         if (outcome.blocked === 'queen') events.push({ type: 'queenUncovered', playerId: pid, count: outcome.drawAfter, wouldHaveWon: true });
         events.push({ type: 'finishBlocked', playerId: pid, reason: outcome.blocked, count: outcome.drawAfter, message: messages[outcome.blocked] });

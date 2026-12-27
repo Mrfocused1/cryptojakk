@@ -11,6 +11,8 @@ import { setMuted, unlockAudio } from './sound';
 import { isReduced, setReduce, useReduce } from './prefs';
 import { HandPicker, HandsSection } from './HandPicker';
 import { OptionsEditor } from './Options';
+import { BOT_LEVELS, type BotLevel } from '@shared/ai';
+import { LevelStrip } from './Progress';
 
 const card = (id: string): Card => ({ id, rank: id.slice(0, -1) as Card['rank'], suit: id.slice(-1) as Card['suit'] });
 
@@ -58,13 +60,13 @@ function Panel({ icon, art, title, text, onClick, testid, go = true, lock = fals
 
 const FAQ: Array<{ q: string; a: string }> = [
   { q: 'How do I get started?', a: 'Tap Play Now. You are dealt in against a CPU player straight away: no sign-up, no download. Pick a name and avatar any time from the menu.' },
-  { q: 'Is it casino blackjack?', a: 'No. Crypto Jakk is the UK-style card-shedding game (think Crazy Eights with power cards). Everyone starts with seven cards and the first player to get rid of all of theirs, legally, wins the hand.' },
+  { q: 'Is it casino blackjack?', a: 'There are two games. UK7 Blackjack is the UK card-shedding game (think Crazy Eights with power cards): the first player to get rid of all their cards wins. Blackjack 21 is the dealer game, played with free virtual chips.' },
   { q: 'What are sequences?', a: 'You can play several cards in one turn: the same rank, or the same suit one step up or down (2♥ 3♥ 4♥ 5♥). Tap them in the order you want them played and the game shows what the play will do before you commit.' },
-  { q: 'What is JAKK?', a: 'You must declare JAKK before the turn you go out on. It lasts one turn. If you empty your hand without it, your cards stay played, you pick up one card and the game goes on. A Queen can never be your last card either.' },
+  { q: 'What is Last Cards?', a: 'You must call Last Cards before the turn you go out on. It lasts one turn. If you empty your hand without it, your cards stay played, you pick up one card and the game goes on. A Queen can never be your last card either.' },
   { q: 'What are house rules?', a: 'Optional rules the host switches on before a match: flexible or strict Queen cover, mixed 2 / Jack stacking, Bring Backs, finishing on power cards and First Card Active. Everyone can see which are on, at the table and in the lobby.' },
   { q: 'Do I need an account?', a: 'No. Your display name and a secret seat key live in your browser only. Clearing your browser data removes them.' },
   { q: 'Can I play with friends?', a: 'Yes, 2 to 6 players. Create a private room and send the link or the five-letter code. Friends who join mid-hand watch and are dealt in next hand. Friends rooms need the multiplayer server to be online; solo games against 1 to 5 CPU players always work, even offline.' },
-  { q: 'Does it cost anything? Is there real money?', a: 'It is free and there is no money in the game at all: no wallet, no stakes and nothing to buy. The chips you see are decoration.' },
+  { q: 'Does it cost anything? Is there real money?', a: 'It is free and there is no money in the game at all: no wallet, no deposits, no prizes and nothing to buy. Blackjack 21 uses free virtual chips that are worth nothing outside the game.' },
 ];
 
 function Faq() {
@@ -151,16 +153,17 @@ export function Landing() {
         className={`hdr-landing ${scrolled ? 'scrolled' : ''}`}
         nav={
           <nav className="hdr-nav" aria-label="Site">
-            <button onClick={go}>Play Blackjack</button>
+            <button onClick={() => navigate('/blackjack-21')}>Blackjack 21</button>
+            <button onClick={() => navigate('/career')}>World Tour</button>
             <button onClick={() => navigate('/how-to-play')}>How It Works</button>
-            <button onClick={() => toast('Rewards are coming soon.')}>Rewards</button>
-            <button onClick={() => toast('VIP is coming soon.')}>VIP</button>
+            <button onClick={() => navigate('/progress')}>Progress</button>
+            <button onClick={() => navigate('/hands')}>Hands</button>
           </nav>
         }
         extra={
           <>
             <button className="pill sm hdr-cta hdr-login" onClick={() => navigate('/profile')}>
-              Log In
+              Profile
             </button>
             <button className="pill sm primary hdr-cta" onClick={go} disabled={busy}>
               Play Now
@@ -179,16 +182,24 @@ export function Landing() {
             </div>
           </div>
           <div className="hero-copy">
-            <p className="eyebrow">The Crypto Blackjack Table</p>
             <h1 className="title">
-              Play Blackjack.
+              Two games.
               <br />
-              Earn Crypto.
+              One table.
             </h1>
-            <p className="subtitle">Classic blackjack. Real stakes. Crypto rewards.</p>
-            <button className="pill primary big" data-testid="play-now" onClick={go} disabled={busy}>
-              {busy ? 'Dealing...' : 'Play Now'} <Icon name="next" />
-            </button>
+            <p className="subtitle">Free card games against the CPU or your friends. No sign-up.</p>
+            <div className="games" id="games">
+              <button className="game g7" onClick={go} disabled={busy} data-testid="play-now">
+                <strong>UK7 Blackjack</strong>
+                <span>Seven cards each. First to empty their hand wins.</span>
+                <em>{busy ? 'Dealing...' : 'Play now'} <Icon name="next" /></em>
+              </button>
+              <button className="game g21" onClick={() => navigate('/blackjack-21')} data-testid="play-21">
+                <strong>Blackjack 21</strong>
+                <span>Beat the dealer without going over 21.</span>
+                <em>Play now <Icon name="next" /></em>
+              </button>
+            </div>
           </div>
         </section>
 
@@ -196,22 +207,22 @@ export function Landing() {
           <div className="fb">
             <img className="fb-ico" src="/art/icon-cards.webp" alt="" width="56" height="56" draggable={false} />
             <span>
-              <strong>Authentic Gameplay</strong>
-              <small>The blackjack you know and love.</small>
+              <strong>Two Rulebooks</strong>
+              <small>UK7 card-shedding and dealer Blackjack 21.</small>
             </span>
           </div>
           <div className="fb">
             <img className="fb-ico" src="/art/icon-coins.webp" alt="" width="56" height="56" draggable={false} />
             <span>
-              <strong>Crypto Rewards</strong>
-              <small>Win and withdraw real crypto.</small>
+              <strong>Free Virtual Chips</strong>
+              <small>No deposits, no prizes, no real money.</small>
             </span>
           </div>
           <div className="fb">
             <img className="fb-ico" src="/art/icon-shield.webp" alt="" width="56" height="56" draggable={false} />
             <span>
-              <strong>Trusted &amp; Secure</strong>
-              <small>A fair and transparent platform.</small>
+              <strong>Fair Shuffles</strong>
+              <small>Secure random deals and public rules.</small>
             </span>
           </div>
         </section>
@@ -221,12 +232,16 @@ export function Landing() {
           <h2 className="title h2">Game Lobby</h2>
           <p className="subtitle">Jump in against CPU players or set up a private table.</p>
           <div className="rows">
-            <Panel icon="spade" art="bolt" title="Quick Game" text="Face one CPU, dealt in instantly" onClick={go} />
+            <Panel icon="spade" art="bolt" title="Quick UK7 Game" text="Face one CPU, dealt in instantly" onClick={go} />
+            <Panel icon="star" art="coins" title="World Tour" text="Eight cities, 24 stages for each game" onClick={() => navigate('/career')} testid="play-career" />
             <Panel icon="bot" art="robot" title="Play CPU" text="Take on one to five bots, pick your house rules" onClick={() => navigate('/ai')} testid="play-ai" />
             <Panel icon="users" art="users" title="Play Friends" text="Private room for 2 to 6, share a link" onClick={() => navigate('/friends')} testid="play-friends" lock />
             <Panel icon="hash" art="hash" title="Join with Code" text="Got a five-letter room code?" onClick={() => navigate('/friends')} />
           </div>
-          <HandsSection />
+          <LevelStrip />
+          <button className="pill secondary" onClick={() => navigate('/hands')}>
+            Hand Collection
+          </button>
           <button className="pill secondary" data-testid="how-to-play" onClick={() => navigate('/how-to-play')}>
             <Icon name="help" /> How to Play
           </button>
@@ -245,7 +260,7 @@ export function Landing() {
           <div className="rows cols3">
             <Panel icon="user" art="person" title="1. Pick a name" text="Choose a nickname and avatar. No account needed." go={false} />
             <Panel icon="cards" art="cards" title="2. Start a game" text="Play a CPU, or send friends a room link." go={false} />
-            <Panel icon="spade" art="spade" title="3. Dump your hand" text="Match suit or rank, play runs and declare JAKK before you go out." go={false} />
+            <Panel icon="spade" art="spade" title="3. Dump your hand" text="Match suit or rank, play runs and call Last Cards before you go out." go={false} />
           </div>
           <button className="pill primary" onClick={go} disabled={busy}>
             Play Now <Icon name="next" />
@@ -556,6 +571,7 @@ const AI_SETUP_KEY = 'cj.aiSetup';
 /** Bumped when a default changes: v2 = mixed stacking on by default (2026-11-19). Older saves drop that one choice. */
 const AI_SETUP_VERSION = 2;
 interface AiSetup {
+  level?: BotLevel;
   v?: number;
   n: number;
   houseRules: HouseRules;
@@ -573,7 +589,7 @@ function loadAiSetup(): AiSetup {
     }
     const hands = [1, 3, 5].includes(o.options?.handsToWin as number) ? (o.options?.handsToWin as MatchOptions['handsToWin']) : 1;
     const n = Number.isInteger(o.n) && (o.n as number) >= 1 && (o.n as number) <= MAX_BOTS_AI_MODE ? (o.n as number) : 2;
-    return { n, houseRules: hr, options: { handsToWin: hands, turnSeconds: 0 } };
+    return { n, level: BOT_LEVELS.find((l) => l === o.level), houseRules: hr, options: { handsToWin: hands, turnSeconds: 0 } };
   } catch {
     return def;
   }
@@ -583,6 +599,7 @@ export function PlayAI() {
   const [setup, setSetup] = useState<AiSetup>(loadAiSetup);
   const [busy, setBusy] = useState(false);
   const { n, houseRules, options } = setup;
+  const level = setup.level ?? 'moderate';
   const update = (p: Partial<AiSetup>) =>
     setSetup((cur) => {
       const next = { ...cur, ...p, v: AI_SETUP_VERSION };
@@ -612,6 +629,13 @@ export function PlayAI() {
           ))}
           <span className="sp-you">You</span>
         </div>
+        <div className="tabs2 three" role="radiogroup" aria-label="Difficulty">
+          {BOT_LEVELS.map((l) => (
+            <button key={l} role="radio" aria-checked={level === l} className={level === l ? 'on' : ''} onClick={() => update({ level: l })} data-testid={`level-${l}`}>
+              {{ easy: 'Easy', moderate: 'Medium', hard: 'Hard' }[l]}
+            </button>
+          ))}
+        </div>
         <section className="ai-opts" aria-label="Match options and house rules">
           <h2 className="opt-title">Match options</h2>
           <OptionsEditor
@@ -633,7 +657,7 @@ export function PlayAI() {
             onClick={() => {
               unlockAudio();
               setBusy(true);
-              playAI(n, houseRules, { handsToWin: options.handsToWin });
+              playAI(n, houseRules, { handsToWin: options.handsToWin }, level);
               setTimeout(() => setBusy(false), 1500);
             }}
           >

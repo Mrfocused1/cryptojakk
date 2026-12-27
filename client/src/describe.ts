@@ -47,7 +47,7 @@ export function causeShort(kind: PenaltyKind): string {
 
 export interface Group {
   e: GameEvent;
-  /** Effects that belong to a `played` event (reversed, skipped, suitChosen, penalty changes, JAKK, go-again). */
+  /** Effects that belong to a `played` event (reversed, skipped, suitChosen, penalty changes, Last Cards, go-again). */
   extras: GameEvent[];
 }
 
@@ -102,8 +102,8 @@ function playedLine(g: Group & { e: Extract<GameEvent, { type: 'played' }> }, c:
       setCallout({ text: 'BLOCKED', kind: 'good' });
       tone = 'good';
     } else if (n.type === 'jakkDeclared') {
-      bits.push('JAKK declared');
-      setCallout({ text: 'JAKK!', kind: 'good' });
+      bits.push('Last Cards called');
+      setCallout({ text: 'Last Cards!', kind: 'good' });
     } else if (n.type === 'turn') {
       bits.push(e.playerId === c.me ? 'you go again' : 'goes again');
       if (!callout) setCallout({ text: 'GO AGAIN', kind: 'info' });
@@ -114,7 +114,7 @@ function playedLine(g: Group & { e: Extract<GameEvent, { type: 'played' }> }, c:
 }
 
 const BLOCK_TEXT: Record<'queen' | 'kingEight' | 'noJakk', string> = {
-  noJakk: "didn't declare JAKK before going out",
+  noJakk: "didn't call Last Cards before going out",
   queen: "can't win on a Queen",
   kingEight: "can't win on a King or an 8 in a 2-player hand",
 };
@@ -157,9 +157,9 @@ export function describeGroup(g: Group, c: NameCtx): Line | null {
     case 'penaltyCancelled':
       return null;
     case 'jakkDeclared':
-      return { text: `${who(e.playerId, c)} ${pick(e.playerId, c, 'declared', 'declared')} JAKK - it covers ${pick(e.playerId, c, 'your', 'their')} next turn only`, tone: 'good', callout: { text: 'JAKK!', kind: 'good' } };
+      return { text: `${who(e.playerId, c)} ${pick(e.playerId, c, 'called', 'called')} Last Cards - it covers ${pick(e.playerId, c, 'your', 'their')} next turn only`, tone: 'good', callout: { text: 'Last Cards!', kind: 'good' } };
     case 'jakkExpired':
-      return { text: `${poss(e.playerId, c)} JAKK expired${e.playerId === c.me ? ' - declare it again before the turn you finish on' : ''}`, tone: 'info' };
+      return { text: `${poss(e.playerId, c)} Last Cards call expired${e.playerId === c.me ? ' - declare it again before the turn you finish on' : ''}`, tone: 'info' };
     case 'finishBlocked':
       return {
         text: `${who(e.playerId, c)} ${BLOCK_TEXT[e.reason] ?? 'could not go out'} - the cards stay played, ${pick(e.playerId, c, 'you draw', `${c.nameOf(e.playerId)} draws`)} ${e.count} and ${pick(e.playerId, c, 'stay', 'stays')} in`,
@@ -250,13 +250,13 @@ export function previewFor(view: PlayerView, sel: readonly string[], suit: Suit 
     tone = 'good';
     headline = 'Wins the hand';
     if (o.penalty && view.rules.bringBacks) details.push(`only provisionally while the pickup of ${o.penalty.amount} is live - if it comes back to you, you take it`);
-    else if (view.rules.jakkEnabled) details.push('your JAKK is live');
+    else if (view.rules.jakkEnabled) details.push('your Last Cards is live');
   } else if (o.blocked) {
     tone = 'danger';
     costly = true;
-    const why = o.blocked === 'noJakk' ? 'no JAKK declared' : o.blocked === 'queen' ? 'a Queen can never be the last card' : "a King or 8 can't win a 2-player hand";
+    const why = o.blocked === 'noJakk' ? 'Last Cards not called' : o.blocked === 'queen' ? 'a Queen can never be the last card' : "a King or 8 can't win a 2-player hand";
     headline = `Can't win on this card - you'll draw ${o.drawAfter} (${why})`;
-    if (o.blocked === 'noJakk') details.push('JAKK must be declared before the turn you finish on');
+    if (o.blocked === 'noJakk') details.push('Last Cards must be called before the turn you finish on');
   } else if (o.endsOnQueen) {
     tone = 'warn';
     costly = true;
@@ -404,8 +404,8 @@ const FRIENDLY: Partial<Record<ErrorCode, string>> = {
   MUST_CHOOSE_SUIT: 'Name a suit for the opening Ace first',
   NO_SUIT_CHOICE: 'No suit to choose right now',
   CANNOT_FINISH_ON_POWER: "House rule: you can't go out on an Ace, 2, 8, Jack or King",
-  JAKK_NOT_ALLOWED: 'Declare JAKK before your turn, or tick it with your move',
-  JAKK_DISABLED: 'JAKK is not used in this game',
+  JAKK_NOT_ALLOWED: 'Call Last Cards before your turn, or tick it with your move',
+  JAKK_DISABLED: 'Last Cards is not used in this game',
   CARD_NOT_IN_HAND: "That card isn't in your hand",
   DUPLICATE_CARD: 'Each card can only be played once',
   EMPTY_PLAY: 'Pick a card first',

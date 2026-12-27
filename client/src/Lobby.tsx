@@ -180,7 +180,7 @@ export function Lobby() {
           </div>
 
           <p className="rules-line">
-            {room.minPlayers}-{room.maxPlayers} players. Match the suit or rank, play runs and same-rank sets, and be first to empty your hand. Declare JAKK before the turn you finish on.
+            {room.minPlayers}-{room.maxPlayers} players. Match the suit or rank, play runs and same-rank sets, and be first to empty your hand. Call Last Cards before the turn you finish on.
           </p>
           <ul className="rules-list" aria-label="Rules summary">
             <li>
@@ -202,7 +202,7 @@ export function Lobby() {
               <b>Ace</b> Wild: name the next suit if it ends your play.
             </li>
             <li>
-              <b>JAKK</b> Declare it before the turn you go out on. No JAKK: your cards stay played and you pick up 1.
+              <b>Last Cards</b> Declare it before the turn you go out on. If you don't call it, your cards stay played and you pick up 1.
             </li>
           </ul>
         </div>

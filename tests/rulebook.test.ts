@@ -381,7 +381,7 @@ describe('JAKK (R89-R99)', () => {
     expect(r.state.winner).toBeNull();
     expect(topId(r.state)).toBe('9H');
     expect(r.state.hands.A.map((c) => c.id)).toEqual(['KC']);
-    expect(r.events).toContainEqual({ type: 'finishBlocked', playerId: 'A', reason: 'noJakk', count: 1, message: 'You must declare JAKK before the turn you finish on' });
+    expect(r.events).toContainEqual({ type: 'finishBlocked', playerId: 'A', reason: 'noJakk', count: 1, message: 'You must call Last Cards before the turn you finish on' });
     expect(turnId(r.state)).toBe('B');
     expect(previewPlay(toPlayerView(finishing(['9H']), 'A'), ['9H'])).toMatchObject({ ok: true, outcome: { wins: false, blocked: 'noJakk', drawAfter: 1 } });
   });

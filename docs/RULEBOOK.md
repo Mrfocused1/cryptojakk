@@ -10,6 +10,8 @@ UK-style Blackjack: a card-**shedding** game (like Crazy Eights / Switch). It is
 
 **Changelog**
 
+* 2026-12-27 PRD: a red Jack may run into **either** red 10 (one-way). Reshuffles leave the last round of plays (one card per active seat) on the pile when it is longer than that (`keepRecentDiscards`); otherwise only the top card stays. "JAKK" is now shown to players as **"Last Cards"** (code and protocol names are unchanged).
+* 2026-12-27: CPU levels easy / moderate / hard (`shared/ai.ts`). Hard samples deals of the unseen cards; it never reads real hidden hands.
 * Owner decision: 8 skips, King reverses, 7 ordinary - supersedes the PRD's "8 reverses". (`skipRank: '8'`, `reverseRank: 'K'`; the 7 has no effect.)
 * 2026-11-18 owner rulebook implemented: 2-6 players, runs and same-rank sequences, Queen cover, mixed-stacking / Bring Backs / First Card Active / finish-on-power house rules,
   JAKK declared **before** the finishing turn (the old "say JAKK on one card, +2 if you forget" model is removed), deck-exhaustion sit-out, hands-to-win matches,

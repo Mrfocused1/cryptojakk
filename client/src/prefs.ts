@@ -36,6 +36,26 @@ export function useReduce(): boolean {
   );
 }
 
+// ------------------------------------------------------------------ gameplay guide (on by default)
+const GUIDE_KEY = 'cj.guide';
+let guide = readStore(GUIDE_KEY) !== '0';
+const guideSubs = new Set<() => void>();
+export function setGuide(v: boolean): void {
+  guide = v;
+  writeStore(GUIDE_KEY, v ? '1' : '0');
+  for (const s of guideSubs) s();
+}
+export function useGuide(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      guideSubs.add(cb);
+      return () => guideSubs.delete(cb);
+    },
+    () => guide,
+    () => guide,
+  );
+}
+
 // ------------------------------------------------------------------ hands ("None" = the classic layout)
 const HANDS_KEY = 'cj.hands';
 let hands = (() => {

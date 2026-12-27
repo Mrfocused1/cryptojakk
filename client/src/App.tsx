@@ -7,6 +7,9 @@ import { useRoute, navigate } from './router';
 import { GuestEntry, JoinFlow, Landing, PlayAI, PlayFriends, UpdateScreen } from './Screens';
 import { useApp } from './store';
 import { Table } from './Table';
+import { Play21Page } from './Table21';
+import { CareerPage } from './Career';
+import { HandsPage, ProgressPage } from './Progress';
 
 // Dev-only preview route (tree-shaken from production builds).
 const LoadingPreview = import.meta.env.DEV ? lazy(() => import('./LoadingPreview')) : null;
@@ -23,6 +26,14 @@ function Routed() {
       ) : (
         <Landing />
       );
+    case 'bj21':
+      return <Play21Page />;
+    case 'career':
+      return <CareerPage game={route.game} />;
+    case 'progress':
+      return <ProgressPage />;
+    case 'hands':
+      return <HandsPage />;
     case 'how':
       return <HowToPlayPage />;
     case 'profile':
