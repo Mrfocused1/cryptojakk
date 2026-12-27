@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Banner, Toast } from './components';
 import { LoadingGate } from './Loading';
 import { HowToPlayPage } from './HowToPlay';
@@ -10,6 +10,7 @@ import { Table } from './Table';
 import { Play21Page } from './Table21';
 import { CareerPage } from './Career';
 import { HandsPage, ProgressPage } from './Progress';
+import { Intro, introWanted } from './intro/Intro';
 
 // Dev-only preview route (tree-shaken from production builds).
 const LoadingPreview = import.meta.env.DEV ? lazy(() => import('./LoadingPreview')) : null;
@@ -51,6 +52,7 @@ function Routed() {
 
 export function App() {
   const { room, unsupported } = useApp();
+  const [intro, setIntro] = useState(introWanted);
   let screen;
   if (unsupported) screen = <UpdateScreen />;
   else if (room) screen = room.phase === 'lobby' || room.phase === 'rematch' ? <Lobby /> : <Table />;
@@ -60,7 +62,8 @@ export function App() {
       <Banner />
       {screen}
       <Toast />
-      <LoadingGate />
+      {!intro && <LoadingGate />}
+      {intro && <Intro onDone={() => setIntro(false)} />}
     </div>
   );
 }

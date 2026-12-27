@@ -22,6 +22,15 @@
     <meta name="twitter:image" content="/og.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <!-- The logo intro plays when the site is opened on the homepage: keep the page dark from the very first paint until it is
+         ready. The timer is a safety net in case the app itself never starts. -->
+    <style>html.intro body{background:#010a05}html.intro #root>.app>:not(.intro-film){visibility:hidden}html.intro{overflow:hidden}</style>
+    <script>
+      if (location.pathname === '/') {
+        document.documentElement.classList.add('intro');
+        setTimeout(function () { if (!document.querySelector('.intro-film')) document.documentElement.classList.remove('intro'); }, 6000);
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

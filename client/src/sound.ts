@@ -175,3 +175,34 @@ export function vibrate(pattern: number | number[]): void {
     /* ignore */
   }
 }
+
+/** The logo intro's soundtrack, placed on its moments (seconds). Browsers only allow sound before the first tap on sites a
+ *  visitor already plays often, so this is silent for most first visits. Returns a function that stops it. */
+export function introSound(T: { fan: number; flip: number; close: number; launch: number; slam1: number; slam2: number; gild: number; spade: number; exit: number }): () => void {
+  const c = audio();
+  if (!c) return () => undefined;
+  const start = c.currentTime;
+  const ids: ReturnType<typeof setTimeout>[] = [];
+  const at = (t: number, f: () => void) => ids.push(setTimeout(() => c.state === 'running' && !muted && f(), Math.max(0, (t - (c.currentTime - start)) * 1000)));
+  const thud = (gain: number, from: number) => {
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.frequency.setValueAtTime(from, c.currentTime);
+    o.frequency.exponentialRampToValueAtTime(34, c.currentTime + 0.22);
+    g.gain.setValueAtTime(gain * (volume / 100) ** 1.5, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.5);
+    o.connect(g).connect(c.destination);
+    o.start();
+    o.stop(c.currentTime + 0.55);
+  };
+  at(T.fan, () => take(c, 'fan', 0, 0.9, 0.85));
+  at(T.flip, () => take(c, 'shuffle', 0, 0.8, 1.05));
+  at(T.close, () => take(c, 'muck', 0, 0.8, 1.1));
+  at(T.launch, () => take(c, 'slide', 0, 1, 0.75));
+  at(T.slam1, () => (take(c, 'place', 0, 1.2, 0.8), thud(0.5, 110)));
+  at(T.slam2, () => (take(c, 'place', 0, 1.4, 0.65), thud(0.9, 130)));
+  for (let i = 0; i < 6; i++) at(T.gild + 0.1 + i * 0.1, () => take(c, 'chip', 0, 0.28, 1.1 + i * 0.09));
+  at(T.spade, () => (take(c, 'stack', 0, 1.1, 0.8), thud(0.8, 150)));
+  at(T.exit, () => take(c, 'slide', 0, 0.7, 0.6));
+  return () => ids.forEach(clearTimeout);
+}
