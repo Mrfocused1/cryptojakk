@@ -560,7 +560,6 @@ export function AppHeader({
           <div className="row hands-row" data-testid="menu-hands">
             <span className="row-t">
               <strong>Hands</strong>
-              <small>Photographed hands hold and play your cards</small>
             </span>
             <HandPicker />
           </div>
