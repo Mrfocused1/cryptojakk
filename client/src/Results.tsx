@@ -83,7 +83,7 @@ export function Results({ view, room }: { view: PlayerView; room: RoomSnapshot }
     title = !handWinner ? (view.handOver?.reason === 'deckExhausted' ? 'No winner: deck ran out' : 'No winner this hand') : iWonHand ? 'Hand cleared!' : `${nameOf(handWinner)} wins the hand`;
   }
   if (career && finished) {
-    kicker = `${VENUES[career.venue].city} · ${STAGES[career.stage]}`;
+    kicker = `${VENUES[career.venue].city} ${STAGES[career.stage].toLowerCase()}`;
     title = iWon ? (career.stage === 2 ? `${VENUES[career.venue].trophy} won!` : 'Stage cleared!') : `${nameOf(matchWinner)} wins`;
   }
   return (

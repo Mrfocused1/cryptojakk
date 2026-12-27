@@ -14,8 +14,10 @@ import './src/game.css';
 import './src/platform.css';
 import { App } from './src/App';
 import { boot } from './src/store';
+import { installPressSounds } from './src/sound';
 
 boot();
+installPressSounds();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

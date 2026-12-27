@@ -2,18 +2,22 @@ import { type CSSProperties, useEffect, useState } from 'react';
 import { type HandResult, type SeatHand, basicStrategy, betError, handTotal, legalOptions } from '@shared/blackjack21';
 import { STAGES, VENUES, bj21Stage, stageUnlocked } from '@shared/progress';
 import { AppHeader, CardBack, CardFace, Icon, Sheet } from './components';
+import { CHIP_VALUES, ChipPile } from './chips';
 import { GuidePanel } from './GuidePanel';
 import { AwardLine } from './Progress';
 import { getProfile, useProfile } from './profile';
 import { useGuide } from './prefs';
 import { navigate } from './router';
-import { unlockAudio } from './sound';
+import { playSfx, unlockAudio } from './sound';
 import { useApp } from './store';
 import { type Config21, ME, act21, deal21, leave21, next21, resume21, start21, useTable21 } from './bj21Session';
 
+const MOVE_NAME = { hit: 'Hit', stand: 'Stand', double: 'Double down', split: 'Split' } as const;
 const RESULT: Record<HandResult, string> = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
 const fmt = (n: number) => n.toLocaleString('en-GB');
-export const venueStyle = (i: number): CSSProperties => ({ ['--vf' as string]: VENUES[i].felt, ['--va' as string]: VENUES[i].accent });
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
+/** The felt of a venue: its colour, lit from above, over a photographed weave. */
+export const feltStyle = (i: number): CSSProperties => ({ ['--felt-rgb' as string]: rgb(VENUES[i].felt), ['--print' as string]: VENUES[i].accent });
 
 function Total({ cards }: { cards: SeatHand['cards'] }) {
   const { total, soft } = handTotal(cards);
@@ -21,6 +25,7 @@ function Total({ cards }: { cards: SeatHand['cards'] }) {
 }
 
 function Hand({ hand, active, mine, cw }: { hand: SeatHand; active: boolean; mine: boolean; cw: string }) {
+  const net = hand.payout - hand.bet;
   return (
     <div className={`t21-hand ${active ? 'active' : ''} ${hand.result ? `r-${hand.result}` : ''}`} data-testid={mine ? 'my-hand' : 'cpu-hand'}>
       <div className="t21-cards" style={{ ['--cw' as string]: cw }}>
@@ -30,48 +35,64 @@ function Hand({ hand, active, mine, cw }: { hand: SeatHand; active: boolean; min
       </div>
       <div className="t21-meta">
         <Total cards={hand.cards} />
-        <span className="t21-bet">
-          <i className="t21-chip" aria-hidden="true" /> {fmt(hand.bet)}
-          {hand.doubled && ' ×2'}
-        </span>
-        {hand.result && <em>{RESULT[hand.result]}</em>}
+        {hand.result ? (
+          <em>
+            {RESULT[hand.result]}
+            {mine && net > 0 && ` +${fmt(net)}`}
+          </em>
+        ) : (
+          !mine && <span>{fmt(hand.bet)}</span>
+        )}
       </div>
+      {mine && <span className={`t21-spot ${hand.result === 'lose' || hand.result === 'bust' ? 'swept' : ''}`}><ChipPile amount={hand.result ? hand.payout : hand.bet} size={54} /><b>{fmt(hand.bet)}</b></span>}
     </div>
   );
 }
 
-const CHIPS = [10, 50, 100, 500];
-
-function BetBar({ chips, min, max, step, last }: { chips: number; min: number; max: number; step: number; last: number }) {
-  const top = Math.min(max, Math.floor(chips / step) * step);
-  const [bet, setBet] = useState(() => Math.max(min, Math.min(top, last)));
-  const err = bet === 0 ? 'Add chips to your bet' : betError({ minBet: min, maxBet: max, betStep: step } as Parameters<typeof betError>[0], chips, bet);
+/** The lettering printed on every blackjack cloth. */
+function Cloth() {
   return (
-    <div className="t21-betbar" data-testid="bet-bar">
-      <div className="t21-chips" role="group" aria-label="Add chips">
-        {CHIPS.map((c) => (
-          <button key={c} className={`t21-chipbtn c${c}`} disabled={bet + c > top} onClick={() => setBet(bet + c)} aria-label={`Add ${c}`}>
-            {c}
-          </button>
-        ))}
-        <button className="t21-clear" onClick={() => setBet(0)} disabled={bet === 0}>
-          Clear
-        </button>
-      </div>
-      <p className="t21-note">{err ?? `Table limits ${min} to ${max}. Virtual chips, no real value.`}</p>
-      <button
-        className="pill primary wide"
-        disabled={!!err}
-        data-testid="deal-21"
-        onClick={() => {
-          unlockAudio();
-          deal21(bet);
-        }}
-      >
-        Deal for {fmt(bet)}
-      </button>
-    </div>
+    <svg className="cloth" viewBox="0 0 800 168" aria-hidden="true" focusable="false">
+      <defs>
+        <path id="c1" d="M20 28 Q400 168 780 28" />
+        <path id="c2" d="M60 80 Q400 200 740 80" />
+      </defs>
+      <path d="M0 -4 Q400 134 800 -4M0 44 Q400 184 800 44" fill="none" stroke="currentColor" strokeWidth="2" />
+      <text className="cloth-1">
+        <textPath href="#c1" startOffset="50%" textAnchor="middle">
+          BLACKJACK PAYS 3 TO 2
+        </textPath>
+      </text>
+      <text className="cloth-2">
+        <textPath href="#c2" startOffset="50%" textAnchor="middle">
+          Dealer must draw to 16 and stand on all 17s
+        </textPath>
+      </text>
+    </svg>
   );
+}
+
+interface Bet {
+  amount: number;
+  top: number;
+  error: string | null;
+  add: (v: number) => void;
+  clear: () => void;
+}
+/** The stake being built before the deal: tap a chip to add it, tap the betting circle to take everything back. */
+function useBet(chips: number, min: number, max: number, step: number, last: number, round: number): Bet {
+  const top = Math.min(max, Math.floor(chips / step) * step);
+  const fresh = Math.max(min, Math.min(top, last));
+  const [state, setState] = useState({ round, amount: fresh });
+  const amount = state.round === round ? state.amount : fresh;
+  const set = (n: number, sound: 'chip' | 'pop') => (playSfx(sound), setState({ round, amount: n }));
+  return {
+    amount,
+    top,
+    error: amount === 0 ? 'Tap a chip to bet' : betError({ minBet: min, maxBet: max, betStep: step } as Parameters<typeof betError>[0], chips, amount),
+    add: (v) => set(amount + v, 'chip'),
+    clear: () => set(0, 'pop'),
+  };
 }
 
 export function Table21() {
@@ -83,6 +104,7 @@ export function Table21() {
   const [guideOpen, setGuideOpen] = useState(false);
   const v = t?.view;
   const mine = v?.seats.find((s) => s.id === ME);
+  const bet = useBet(mine?.chips ?? 0, v?.rules.minBet ?? 10, v?.rules.maxBet ?? 500, v?.rules.betStep ?? 10, t?.lastBet ?? 50, v?.round ?? 0);
   const myTurn = v?.phase === 'playing' && v.seats[v.turnSeat]?.id === ME;
   const can = v ? legalOptions(v, ME) : null;
   const up = v?.dealer[0];
@@ -115,15 +137,15 @@ export function Table21() {
   const over = t.outcome !== 'playing';
 
   return (
-    <div className="screen t21" style={venueStyle(cfg.venue)} data-testid="table-21" data-phase={v.phase}>
+    <div className="screen t21 felt-room" style={feltStyle(cfg.venue)} data-testid="table-21" data-phase={v.phase}>
       <AppHeader
         inGame
         onLeave={askLeave}
         onRules={() => setHelp(true)}
-        left={<span className="t21-where">{career ? `${venue.city} · ${STAGES[cfg.stage]}` : 'Free table'}</span>}
+        left={<span className="t21-where">{career ? `${venue.city} ${STAGES[cfg.stage].toLowerCase()}` : 'Free table'}</span>}
         extra={
           <button className="hdr-btn" aria-label="Guide" onClick={() => setGuideOpen(true)} data-testid="guide-btn">
-            <Icon name="help" />
+            <span className="gmark">?</span>
           </button>
         }
       />
@@ -143,8 +165,14 @@ export function Table21() {
         )}
         <section className="t21-dealer" aria-label="Dealer">
           <div className="t21-cards" style={{ ['--cw' as string]: 'clamp(54px, 15vw, 84px)' }} data-testid="dealer-cards">
-            {v.dealer.length === 0 && <span className="t21-slot">Dealer</span>}
-            {v.dealer.map((c, i) => (c ? <CardFace key={c.id} card={c} noTag className="t21-in" /> : <CardBack key={i} className="t21-in" />))}
+            {v.dealer.length === 0 && (
+              <span className="shoe" aria-hidden="true">
+                <CardBack />
+                <CardBack />
+                <CardBack />
+              </span>
+            )}
+            {v.dealer.map((c, i) => (c ? <CardFace key={c.id} card={c} noTag className={i === 1 ? 't21-flip' : 't21-in'} /> : <CardBack key={i} className="t21-in" />))}
           </div>
           {dealerCards.length > 0 && (
             <div className="t21-meta">
@@ -152,7 +180,7 @@ export function Table21() {
             </div>
           )}
         </section>
-        <p className="t21-arc">Blackjack pays 3 to 2 · Dealer stands on 17</p>
+        <Cloth />
         <p className="t21-status" role="status" data-testid="status-21">
           {status}
         </p>
@@ -170,6 +198,12 @@ export function Table21() {
             ))}
         </section>
         <section className="t21-mine" aria-label="Your hands">
+          {v.phase === 'betting' && (
+            <button className="bet-ring" onClick={bet.clear} disabled={bet.amount === 0} aria-label={`Your bet is ${bet.amount}. Tap to take it back.`} data-testid="bet-ring">
+              <ChipPile amount={bet.amount} size={82} />
+              <b>{bet.amount ? fmt(bet.amount) : 'Your bet'}</b>
+            </button>
+          )}
           {mine.hands.map((h, i) => (
             <Hand key={i} hand={h} mine active={!!myTurn && v.turnHand === i && mine.hands.length > 1} cw={mine.hands.length > 2 ? '46px' : mine.hands.length > 1 ? '58px' : 'clamp(66px, 18vw, 96px)'} />
           ))}
@@ -182,14 +216,36 @@ export function Table21() {
         </div>
         {guide && advice && (
           <p className="t21-tip" data-testid="tip-21">
-            <b>Guide: {advice.move === 'double' ? 'double down' : advice.move}.</b> {advice.reason}
+            <b>{MOVE_NAME[advice.move]}.</b> {advice.reason}
           </p>
         )}
-        {v.phase === 'betting' && <BetBar key={v.round} chips={mine.chips} min={v.rules.minBet} max={v.rules.maxBet} step={v.rules.betStep} last={t.lastBet} />}
+        {v.phase === 'betting' && (
+          <div data-testid="bet-bar">
+            <div className="chip-row" role="group" aria-label="Add chips to your bet">
+              {CHIP_VALUES.map((c) => (
+                <button key={c} className="chip-btn" disabled={bet.amount + c > bet.top} onClick={() => bet.add(c)} aria-label={`Add ${c}`}>
+                  <img src={`/art/chips/face-${c}.webp`} alt="" draggable={false} />
+                  <b>{c}</b>
+                </button>
+              ))}
+            </div>
+            <button
+              className="plaque green wide"
+              disabled={!!bet.error}
+              data-testid="deal-21"
+              onClick={() => {
+                unlockAudio();
+                deal21(bet.amount);
+              }}
+            >
+              {bet.error ?? 'Deal'}
+            </button>
+          </div>
+        )}
         {(v.phase === 'playing' || v.phase === 'dealer') && can && (
           <div className="t21-actions">
             {(['hit', 'stand', 'double', 'split'] as const).map((m) => (
-              <button key={m} className={`pill ${m === 'hit' || m === 'stand' ? 'primary' : ''} ${guide && advice?.move === m ? 'guided' : ''}`} disabled={!can[m]} onClick={() => act21(m)} data-testid={`act-${m}`}>
+              <button key={m} className={`plaque ${m === 'hit' ? 'green' : m === 'stand' ? '' : 'ink'} ${guide && advice?.move === m ? 'guided' : ''}`} disabled={!can[m]} onClick={() => act21(m)} data-testid={`act-${m}`}>
                 {m === 'double' ? 'Double' : m[0].toUpperCase() + m.slice(1)}
               </button>
             ))}
@@ -198,8 +254,8 @@ export function Table21() {
         {v.phase === 'settled' && !over && (
           <>
             <AwardLine />
-            <button className="pill primary wide" onClick={next21} data-testid="next-21">
-              {mine.chips < v.rules.minBet ? 'Get 1,000 free chips' : 'Next round'} <Icon name="next" />
+            <button className="plaque green wide" onClick={next21} data-testid="next-21">
+              {mine.chips < v.rules.minBet && !career ? 'Take 1,000 free chips' : 'Bet again'}
             </button>
           </>
         )}
@@ -208,26 +264,26 @@ export function Table21() {
             <h2>{t.outcome === 'won' ? (cfg.stage === 2 ? `${venue.trophy} won!` : 'Stage cleared!') : 'Not this time'}</h2>
             <p>{t.outcome === 'won' ? `You reached ${fmt(mine.chips)} chips in ${v.round} rounds.` : `You finished on ${fmt(mine.chips)}. The target was ${fmt(career.targetChips)}.`}</p>
             <AwardLine />
-            <button className="pill primary wide" onClick={() => start21(t.outcome === 'won' ? nextStage(cfg) : cfg)}>
+            <button className="plaque green wide" onClick={() => start21(t.outcome === 'won' ? nextStage(cfg) : cfg)}>
               {t.outcome === 'won' ? (nextStage(cfg) === cfg ? 'Play again' : 'Next stage') : 'Try again'}
             </button>
-            <button className="pill secondary wide" onClick={exit}>
-              World Tour
+            <button className="plaque ink wide" onClick={exit}>
+              Back to the tour
             </button>
           </div>
         )}
       </div>
-      <GuidePanel open={guideOpen} onClose={() => setGuideOpen(false)} game="bj21" advice={advice ? { title: advice.move === 'double' ? 'Double down' : advice.move[0].toUpperCase() + advice.move.slice(1), text: advice.reason } : null} />
+      <GuidePanel open={guideOpen} onClose={() => setGuideOpen(false)} advice={advice ? { title: MOVE_NAME[advice.move], text: advice.reason } : null} chart={{ cards: myTurn ? mine.hands[v.turnHand].cards : null, up: up?.rank ?? null }} />
       <Sheet open={help} onClose={() => setHelp(false)} title="How to play Blackjack 21" tall>
         <Rules21 />
       </Sheet>
       <Sheet open={leaving} onClose={() => setLeaving(false)} title="Leave this hand?">
         <p className="sheet-text">{career ? 'This stage attempt will end.' : 'You will lose the chips you have bet on it.'}</p>
         <div className="menu-list">
-          <button className="pill secondary wide" onClick={() => setLeaving(false)}>
+          <button className="plaque wide" onClick={() => setLeaving(false)}>
             Keep playing
           </button>
-          <button className="pill danger wide" onClick={exit}>
+          <button className="plaque ink wide" onClick={exit}>
             Leave
           </button>
         </div>
@@ -293,42 +349,53 @@ export function Rules21() {
 export function Play21Page() {
   const p = useProfile();
   const t = useTable21();
-  const [companions, setCompanions] = useState(2);
+  // Two chairs either side of yours; tap one to put a CPU player in it.
+  const [taken, setTaken] = useState([false, true, true, false]);
   useEffect(() => void resume21(), []);
   if (t) return <Table21 />;
+  const companions = taken.filter(Boolean).length;
+  const chair = (i: number) => (
+    <button key={i} className={`seat-key ${taken[i] ? 'in' : ''}`} aria-pressed={taken[i]} aria-label={`Seat ${i < 2 ? i + 1 : i + 2}: ${taken[i] ? 'CPU player' : 'empty'}`} onClick={() => setTaken(taken.map((x, k) => (k === i ? !x : x)))} data-testid={`chair-${i}`}>
+      {taken[i] ? <img src="/art/chips/face-100.webp" alt="" draggable={false} /> : null}
+      <span>{taken[i] ? 'CPU' : 'Empty'}</span>
+    </button>
+  );
   return (
-    <div className="screen page">
+    <div className="screen page felt-room" style={feltStyle(0)}>
       <AppHeader onBack={() => navigate('/')} backLabel="Home" />
-      <div className="body narrow">
-        <p className="eyebrow">Beat the dealer</p>
-        <h1 className="title h2">Blackjack 21</h1>
-        <p className="subtitle">Hit, stand, double or split. You have {fmt(p.chips)} free virtual chips.</p>
-        <div className="seg five" role="radiogroup" aria-label="CPU players at your table">
-          {[0, 1, 2, 3, 4].map((k) => (
-            <button key={k} role="radio" aria-checked={companions === k} className={`seg-opt ${companions === k ? 'on' : ''}`} onClick={() => setCompanions(k)}>
-              <strong>{k}</strong>
-              <span>CPU</span>
-            </button>
-          ))}
+      <div className="body sit">
+        <h1>Blackjack 21</h1>
+        <p className="sit-lead">You have {fmt(p.chips)} chips. They’re free, and you can take more whenever you run out.</p>
+        <div className="sit-table">
+          <Cloth />
+          <div className="chairs">
+            {chair(0)}
+            {chair(1)}
+            <span className="seat-key you">
+              <img src="/art/chips/face-50.webp" alt="" draggable={false} />
+              <span>You</span>
+            </span>
+            {chair(2)}
+            {chair(3)}
+          </div>
         </div>
-        <p className="quiet">CPU players share the table. They never play against you.</p>
-        <div className="stack">
-          <button
-            className="pill primary big wide"
-            data-testid="start-21"
-            onClick={() => {
-              unlockAudio();
-              start21({ mode: 'free', venue: 0, stage: 0, companions, level: 'moderate' });
-            }}
-          >
-            Take a seat <Icon name="next" />
-          </button>
-          <button className="pill secondary wide" onClick={() => navigate('/career/21')}>
-            World Tour
-          </button>
-        </div>
+        <p className="sit-note">Tap a chair to add or remove a CPU player. They play the dealer, not you.</p>
+        <button
+          className="plaque green wide"
+          data-testid="start-21"
+          onClick={() => {
+            unlockAudio();
+            playSfx('shuffle');
+            start21({ mode: 'free', venue: 0, stage: 0, companions, level: 'moderate' });
+          }}
+        >
+          Sit down
+        </button>
+        <button className="plaque ink wide" onClick={() => navigate('/career/21')}>
+          Play the World Tour instead
+        </button>
         <section className="r21-page">
-          <h2 className="title h3">The rules</h2>
+          <h2>The rules</h2>
           <Rules21 />
         </section>
       </div>

@@ -7,12 +7,15 @@ import { navigate } from './router';
 import { readStore, writeStore } from './storage';
 import { LogoLoader } from './Loading';
 import { clearJoinError, createFriendsRoom, ensureMultiplayer, joinCode, playAI, playNow, retryMultiplayer, setIdentity, toast, useApp } from './store';
-import { setMuted, unlockAudio } from './sound';
+import { playSfx, setMuted, unlockAudio } from './sound';
 import { isReduced, setReduce, useReduce } from './prefs';
 import { HandPicker, HandsSection } from './HandPicker';
 import { OptionsEditor } from './Options';
 import { BOT_LEVELS, type BotLevel } from '@shared/ai';
 import { LevelStrip } from './Progress';
+import { CityCard } from './Career';
+import { ChipPile } from './chips';
+import { getVolume, setVolume } from './sound';
 
 const card = (id: string): Card => ({ id, rank: id.slice(0, -1) as Card['rank'], suit: id.slice(-1) as Card['suit'] });
 
@@ -173,31 +176,30 @@ export function Landing() {
       />
       <div className="body" ref={bodyRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 24)}>
         <section className="hero cine">
-          <div className="cine-art" aria-hidden="true">
-            <img className="cine-far" src="/art/chips-black.webp" alt="" draggable={false} />
-            <img className="cine-chips" src="/art/chips-group.webp" alt="" draggable={false} />
-            <div className="cine-cards">
-              <CardBack />
-              <CardFace card={card('AS')} />
-            </div>
-          </div>
-          <div className="hero-copy">
-            <h1 className="title">
-              Two games.
-              <br />
-              One table.
-            </h1>
-            <p className="subtitle">Free card games against the CPU or your friends. No sign-up.</p>
-            <div className="games" id="games">
-              <button className="game g7" onClick={go} disabled={busy} data-testid="play-now">
-                <strong>UK7 Blackjack</strong>
-                <span>Seven cards each. First to empty their hand wins.</span>
-                <em>{busy ? 'Dealing...' : 'Play now'} <Icon name="next" /></em>
+          <h1 className="pick-title">Which blackjack are you playing?</h1>
+          <div className="pick">
+            <div className="pick-side">
+              <button className="pick-cards seven" onClick={go} disabled={busy} tabIndex={-1} aria-hidden="true">
+                {['3H', '4H', '5H', '7S', '7C', 'JH', 'AS'].map((c, i) => (
+                  <CardFace key={c} noTag card={card(c)} style={{ ['--n' as string]: i - 3 }} />
+                ))}
               </button>
-              <button className="game g21" onClick={() => navigate('/blackjack-21')} data-testid="play-21">
-                <strong>Blackjack 21</strong>
-                <span>Beat the dealer without going over 21.</span>
-                <em>Play now <Icon name="next" /></em>
+              <h2>UK7</h2>
+              <p>The one from school. Seven cards each, match suit or number, and get rid of the lot before anyone else.</p>
+              <button className="plaque green" onClick={go} disabled={busy} data-testid="play-now">
+                {busy ? 'Dealing' : 'Deal me in'}
+              </button>
+            </div>
+            <div className="pick-side">
+              <button className="pick-cards two" onClick={() => navigate('/blackjack-21')} tabIndex={-1} aria-hidden="true">
+                <CardFace noTag card={card('KH')} style={{ ['--n' as string]: -0.6 }} />
+                <CardFace noTag card={card('AS')} style={{ ['--n' as string]: 0.6 }} />
+                <ChipPile amount={680} size={92} />
+              </button>
+              <h2>21</h2>
+              <p>The casino one. You against the dealer: get closer to 21 without going over. The chips are pretend.</p>
+              <button className="plaque green" onClick={() => navigate('/blackjack-21')} data-testid="play-21">
+                Take a seat
               </button>
             </div>
           </div>
@@ -233,15 +235,10 @@ export function Landing() {
           <p className="subtitle">Jump in against CPU players or set up a private table.</p>
           <div className="rows">
             <Panel icon="spade" art="bolt" title="Quick UK7 Game" text="Face one CPU, dealt in instantly" onClick={go} />
-            <Panel icon="star" art="coins" title="World Tour" text="Eight cities, 24 stages for each game" onClick={() => navigate('/career')} testid="play-career" />
             <Panel icon="bot" art="robot" title="Play CPU" text="Take on one to five bots, pick your house rules" onClick={() => navigate('/ai')} testid="play-ai" />
             <Panel icon="users" art="users" title="Play Friends" text="Private room for 2 to 6, share a link" onClick={() => navigate('/friends')} testid="play-friends" lock />
             <Panel icon="hash" art="hash" title="Join with Code" text="Got a five-letter room code?" onClick={() => navigate('/friends')} />
           </div>
-          <LevelStrip />
-          <button className="pill secondary" onClick={() => navigate('/hands')}>
-            Hand Collection
-          </button>
           <button className="pill secondary" data-testid="how-to-play" onClick={() => navigate('/how-to-play')}>
             <Icon name="help" /> How to Play
           </button>
@@ -251,6 +248,25 @@ export function Landing() {
               <span>{identity.name}</span>
             </button>
           )}
+        </section>
+
+        <section className="tour-band">
+          <div className="tour-fan" aria-hidden="true">
+            {[1, 5, 3, 0].map((v, i) => (
+              <CityCard key={v} venue={v} game="uk7" style={{ ['--n' as string]: i - 1.5 }} />
+            ))}
+          </div>
+          <div>
+            <h2>Eight cities to win</h2>
+            <p>The World Tour starts in London and ends in Rio. Win the three stages in a city and you keep its card. Each game has its own tour.</p>
+            <button className="plaque" onClick={() => navigate('/career')} data-testid="play-career">
+              Start the tour
+            </button>
+            <LevelStrip />
+            <p className="plain">
+              <button onClick={() => navigate('/hands')}>Choose the hand you play with</button>
+            </p>
+          </div>
         </section>
 
         <section className="sec steps-sec">
@@ -405,6 +421,12 @@ export function GuestEntry({ mode, invite, onDone }: { mode: 'new' | 'edit'; inv
               <input type="checkbox" role="switch" checked={!muted} onChange={(e) => setMuted(!e.target.checked)} data-testid="sound-toggle" />
               <i className="switch" aria-hidden="true" />
             </label>
+            {!muted && (
+              <label className="volume">
+                Volume
+                <input type="range" min="0" max="100" step="5" defaultValue={getVolume()} onChange={(e) => setVolume(Number(e.target.value))} onPointerUp={() => (unlockAudio(), playSfx('chip'))} data-testid="volume" />
+              </label>
+            )}
             <label className="row toggle">
               <Icon name="motion" className="row-ico" />
               <span className="row-t">
@@ -629,9 +651,9 @@ export function PlayAI() {
           ))}
           <span className="sp-you">You</span>
         </div>
-        <div className="tabs2 three" role="radiogroup" aria-label="Difficulty">
+        <div className="switch2 three" role="radiogroup" aria-label="Difficulty">
           {BOT_LEVELS.map((l) => (
-            <button key={l} role="radio" aria-checked={level === l} className={level === l ? 'on' : ''} onClick={() => update({ level: l })} data-testid={`level-${l}`}>
+            <button key={l} role="radio" aria-checked={level === l} onClick={() => update({ level: l })} data-testid={`level-${l}`}>
               {{ easy: 'Easy', moderate: 'Medium', hard: 'Hard' }[l]}
             </button>
           ))}

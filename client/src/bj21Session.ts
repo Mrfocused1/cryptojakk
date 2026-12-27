@@ -99,7 +99,7 @@ function settled(s: Session): void {
     ...(s.cfg.mode === 'free' ? { chips: seat.chips } : {}),
   });
   const net = seat.hands.reduce((t, h) => t + h.payout - h.bet, 0);
-  playSfx(net > 0 ? 'win' : net < 0 ? 'lose' : 'pop');
+  playSfx(n('blackjack') ? 'blackjack' : net > 0 ? 'win' : net < 0 ? 'rake' : 'pop');
   if (net > 0) vibrate([40, 30, 40]);
   if (outcome(s) === 'won') recordStage('bj21', s.cfg.venue, s.cfg.stage, `${s.id}:stage`);
 }
@@ -112,7 +112,7 @@ function schedule(): void {
   const quick = isReduced();
   if (st.phase === 'dealer') {
     timer = setTimeout(() => {
-      playSfx('flick');
+      playSfx(session?.state.revealed === false ? 'flip' : 'flick');
       apply({ type: 'dealerStep' });
     }, quick ? 350 : 750);
   } else if (st.phase === 'playing' && st.seats[st.turnSeat].id !== ME) {
@@ -166,7 +166,7 @@ export function deal21(amount: number): void {
   if (!apply({ type: 'bet', seatId: ME, amount })) return;
   session = { ...session, lastBet: amount };
   for (const x of session.state.seats) if (x.id !== ME) apply({ type: 'bet', seatId: x.id, amount: chooseBet21(x.chips, session.state.rules, cryptoRng) });
-  playSfx('draw');
+  playSfx('deal');
   apply({ type: 'deal' });
 }
 

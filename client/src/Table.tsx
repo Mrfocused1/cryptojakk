@@ -840,7 +840,7 @@ export function Table() {
         extra={
           <>
             <button className="hdr-btn gt-icon" aria-label="Guide" title="Guide" data-testid="guide-btn" onClick={() => setGuideOpen(true)}>
-              <Icon name="help" />
+              <span className="gmark">?</span>
             </button>
           </>
         }
@@ -1168,7 +1168,7 @@ export function Table() {
         </div>
       </Sheet>
 
-      <GuidePanel open={guideOpen} onClose={() => setGuideOpen(false)} game="uk7" advice={advice} />
+      <GuidePanel open={guideOpen} onClose={() => setGuideOpen(false)} advice={advice} power={power} />
 
       <Sheet open={rulesOpen} onClose={() => setRulesOpen(false)} title="How to play" tall>
         <HowToPlayContent />

@@ -1,4 +1,4 @@
-// Tiny WebAudio sound effects. No audio files. Muted flag is remembered in localStorage (default: sound on).
+// Sound effects through WebAudio. Muted flag is remembered in localStorage (default: sound on).
 import { readStore, writeStore } from './storage';
 
 const KEY = 'cj.muted';
@@ -14,6 +14,7 @@ function audio(): AudioContext | null {
       if (!AC) return null;
       ctx = new AC();
     }
+    load(ctx);
     if (ctx.state === 'suspended') void ctx.resume();
     return ctx;
   } catch {
@@ -23,7 +24,8 @@ function audio(): AudioContext | null {
 
 /** Call from a user gesture so mobile browsers allow audio later. */
 export function unlockAudio(): void {
-  audio();
+  const c = audio();
+  if (c) load(c);
 }
 
 export function isMuted(): boolean {
@@ -39,74 +41,131 @@ export function subscribeMuted(l: () => void): () => void {
   return () => muteListeners.delete(l);
 }
 
-function tone(c: AudioContext, freq: number, start: number, dur: number, type: OscillatorType, gain: number, slideTo?: number) {
-  const o = c.createOscillator();
-  const g = c.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(freq, c.currentTime + start);
-  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, c.currentTime + start + dur);
-  g.gain.setValueAtTime(0.0001, c.currentTime + start);
-  g.gain.exponentialRampToValueAtTime(gain, c.currentTime + start + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + start + dur);
-  o.connect(g).connect(c.destination);
-  o.start(c.currentTime + start);
-  o.stop(c.currentTime + start + dur + 0.02);
+// ------------------------------------------------------------------ recorded sounds
+// Real cards and clay chips, recorded by Kenney (CC0, see docs/CREDITS.md). Several takes of each so that nothing ever
+// repeats exactly: a take is never used twice running, and pitch and level drift a little.
+const TAKES: Record<string, string[]> = {
+  slide: ['slide-1', 'slide-2', 'slide-3', 'slide-4'],
+  place: ['place-1', 'place-2', 'place-3'],
+  chip: ['chip-1', 'chip-2', 'chip-3'],
+  stack: ['stack-1', 'stack-2', 'stack-3'],
+  rake: ['rake'],
+  payout: ['payout'],
+  shuffle: ['shuffle'],
+  fan: ['fan'],
+  muck: ['muck'],
+};
+const buffers = new Map<string, AudioBuffer>();
+const lastTake: Record<string, number> = {};
+let loading = false;
+
+function load(c: AudioContext): void {
+  if (loading) return;
+  loading = true;
+  for (const file of Object.values(TAKES).flat()) {
+    fetch(`/sfx/${file}.mp3`)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => c.decodeAudioData(b))
+      .then((b) => buffers.set(file, b))
+      .catch(() => undefined); // audio is optional
+  }
 }
 
-function noise(c: AudioContext, start: number, dur: number, freq: number, gain: number) {
-  const len = Math.max(1, Math.floor(c.sampleRate * dur));
-  const buf = c.createBuffer(1, len, c.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+const VOLUME_KEY = 'cj.volume';
+const savedVolume = Number(readStore(VOLUME_KEY) ?? '80');
+let volume = Number.isFinite(savedVolume) ? Math.max(0, Math.min(100, savedVolume)) : 80;
+export const getVolume = (): number => volume;
+export function setVolume(v: number): void {
+  volume = Math.max(0, Math.min(100, Math.round(v)));
+  writeStore(VOLUME_KEY, String(volume));
+}
+
+function take(c: AudioContext, set: string, at = 0, gain = 1, rate = 1): void {
+  const files = TAKES[set];
+  let i = Math.floor(Math.random() * files.length);
+  if (files.length > 1 && i === lastTake[set]) i = (i + 1) % files.length;
+  lastTake[set] = i;
+  const b = buffers.get(files[i]);
+  if (!b) return;
   const src = c.createBufferSource();
-  src.buffer = buf;
-  const f = c.createBiquadFilter();
-  f.type = 'bandpass';
-  f.frequency.value = freq;
-  f.Q.value = 0.9;
+  src.buffer = b;
+  src.playbackRate.value = rate * (0.96 + Math.random() * 0.08);
   const g = c.createGain();
-  g.gain.value = gain;
-  src.connect(f).connect(g).connect(c.destination);
-  src.start(c.currentTime + start);
+  g.gain.value = gain * (0.9 + Math.random() * 0.2) * (volume / 100) ** 1.5 * 1.6;
+  src.connect(g).connect(c.destination);
+  src.start(c.currentTime + at);
 }
 
-export type Sfx = 'flick' | 'draw' | 'alert' | 'turn' | 'win' | 'lose' | 'pop';
+export type Sfx = 'flick' | 'draw' | 'alert' | 'turn' | 'win' | 'lose' | 'pop' | 'chip' | 'press' | 'shuffle' | 'deal' | 'flip' | 'blackjack' | 'rake' | 'fan';
 
 export function playSfx(kind: Sfx): void {
   const c = audio();
   if (!c) return;
   try {
     switch (kind) {
-      case 'flick':
-        noise(c, 0, 0.09, 2600, 0.5);
-        tone(c, 220, 0, 0.06, 'triangle', 0.12, 140);
+      case 'flick': // a card pushed across the felt and set down
+        take(c, 'slide', 0, 0.8);
         break;
       case 'draw':
-        noise(c, 0, 0.07, 1800, 0.35);
-        noise(c, 0.08, 0.07, 1500, 0.3);
+        take(c, 'slide', 0, 0.7, 1.05);
+        take(c, 'place', 0.16, 0.6);
         break;
-      case 'alert':
-        tone(c, 740, 0, 0.12, 'square', 0.07);
-        tone(c, 520, 0.13, 0.16, 'square', 0.07);
+      case 'deal':
+        for (let i = 0; i < 4; i++) take(c, 'slide', i * 0.13, 0.65, 1 + i * 0.03);
         break;
-      case 'turn':
-        tone(c, 660, 0, 0.09, 'sine', 0.12);
-        tone(c, 990, 0.08, 0.12, 'sine', 0.1);
+      case 'flip':
+        take(c, 'place', 0, 1);
+        break;
+      case 'shuffle':
+        take(c, 'shuffle', 0, 0.8);
+        break;
+      case 'alert': // a pick-up: cards shoved your way
+        take(c, 'muck', 0, 1);
+        take(c, 'place', 0.22, 0.9, 0.85);
+        break;
+      case 'turn': // two taps of a chip on the rail
+        take(c, 'chip', 0, 0.5, 0.9);
+        take(c, 'chip', 0.12, 0.65, 0.9);
+        break;
+      case 'chip':
+        take(c, 'chip', 0, 0.9);
+        break;
+      case 'press':
+        take(c, 'chip', 0, 0.3, 1.25);
         break;
       case 'pop':
-        tone(c, 300, 0, 0.1, 'sine', 0.14, 600);
+        take(c, 'place', 0, 0.7);
         break;
-      case 'win':
-        [523, 659, 784, 1047].forEach((f, i) => tone(c, f, i * 0.1, 0.22, 'triangle', 0.14));
+      case 'win': // chips counted out, each stack a little higher than the last
+        for (let i = 0; i < 4; i++) take(c, 'stack', i * 0.13, 0.8, 1 + i * 0.09);
+        take(c, 'payout', 0.6, 0.9);
+        break;
+      case 'blackjack':
+        take(c, 'fan', 0, 0.8);
+        for (let i = 0; i < 6; i++) take(c, 'stack', 0.3 + i * 0.1, 0.85, 1 + i * 0.08);
+        take(c, 'payout', 0.95, 1);
         break;
       case 'lose':
-        tone(c, 330, 0, 0.2, 'triangle', 0.1, 200);
-        tone(c, 247, 0.2, 0.3, 'triangle', 0.1, 150);
+        take(c, 'muck', 0, 0.7, 0.92);
+        break;
+      case 'fan':
+        take(c, 'fan', 0, 0.8);
+        break;
+      case 'rake': // the dealer sweeps your chips away
+        take(c, 'rake', 0, 0.8, 0.92);
         break;
     }
   } catch {
     /* audio is optional */
   }
+}
+
+/** Plaque buttons click like the chips they are made to look like. */
+export function installPressSounds(): void {
+  document.addEventListener('pointerdown', (e) => {
+    const el = (e.target as Element | null)?.closest?.('.plaque, .rank-key, .seat-key');
+    if (el && !(el as HTMLButtonElement).disabled) playSfx('press');
+  });
 }
 
 export function vibrate(pattern: number | number[]): void {

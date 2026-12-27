@@ -1,124 +1,191 @@
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { type GameId, STAGES, STAGE_COUNT, VENUES, bj21Stage, rankOf, stageUnlocked, trophyCount, uk7Stage, venueUnlocked } from '@shared/progress';
-import { AppHeader, Icon } from './components';
-import { Skyline } from './Skyline';
-import { Play21Page, careerConfig21, venueStyle } from './Table21';
+import type { Suit } from '@shared/engine/cards';
+import { AppHeader, SuitIcon } from './components';
+import { Play21Page, careerConfig21, feltStyle } from './Table21';
 import { useProfile } from './profile';
-import { isReduced } from './prefs';
 import { navigate } from './router';
-import { unlockAudio } from './sound';
+import { playSfx, unlockAudio } from './sound';
 import { playCareer } from './store';
+import { PHOTO_CREDIT } from './credits';
 import { resume21, start21, useTable21 } from './bj21Session';
 
-const LEVEL = { easy: 'Easy', moderate: 'Medium', hard: 'Hard' } as const;
+/** Eight cities, and 7 through Ace is eight cards: each city is one card of the suit. */
+export const CITY_RANKS = ['7', '8', '9', '10', 'J', 'Q', 'K', 'A'] as const;
+export const GAME_SUIT: Record<GameId, Suit> = { uk7: 'S', bj21: 'H' };
 
-function stageText(game: GameId, v: number, s: number): string {
+export function CityCard({ venue, game, down = false, className = '', style }: { venue: number; game: GameId; down?: boolean; className?: string; style?: CSSProperties }) {
+  const v = VENUES[venue];
+  const corner = (
+    <>
+      <b>{CITY_RANKS[venue]}</b>
+      <SuitIcon suit={GAME_SUIT[game]} />
+    </>
+  );
+  return (
+    <div className={`city-card ${game === 'bj21' ? 'red' : ''} ${down ? 'down' : ''} ${className}`} style={style}>
+      <div className="city-face">
+        <span className="city-ix">{corner}</span>
+        <img src={`/art/tour/${v.id}.webp`} alt="" draggable={false} loading="lazy" />
+        <span className="city-ix br">{corner}</span>
+      </div>
+      <div className="city-back card back" />
+    </div>
+  );
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${['No', 'One', 'Two', 'Three', 'Four', 'Five'][n] ?? n} ${n === 1 ? one : many}`;
+const LEVEL = { easy: 'playing an easy game', moderate: 'who know what they are doing', hard: 'at full strength' } as const;
+const LEVEL_ONE = { easy: 'playing an easy game', moderate: 'who knows what they are doing', hard: 'at full strength' } as const;
+
+function brief(game: GameId, v: number, s: number): string {
   if (game === 'uk7') {
     const x = uk7Stage(v, s);
-    return `${x.opponents} ${x.opponents === 1 ? 'opponent' : 'opponents'} · ${LEVEL[x.level]}${x.handsToWin > 1 ? ` · first to ${x.handsToWin}` : ''}`;
+    return `${plural(x.opponents, 'opponent')} ${(x.opponents === 1 ? LEVEL_ONE : LEVEL)[x.level]}. ${x.handsToWin > 1 ? `First to win ${x.handsToWin} hands takes it.` : 'One hand decides it.'}`;
   }
   const x = bj21Stage(v, s);
-  return `Turn ${x.startChips.toLocaleString('en-GB')} chips into ${x.targetChips.toLocaleString('en-GB')} in ${x.rounds} rounds`;
+  return `You sit down with ${x.startChips.toLocaleString('en-GB')} chips and have ${x.rounds} rounds to reach ${x.targetChips.toLocaleString('en-GB')}.`;
 }
 
 export function CareerPage({ game }: { game: GameId }) {
   const p = useProfile();
   const t21 = useTable21();
   const prog = p.career[game];
-  const firstOpen = VENUES.findIndex((v) => (prog[v.id] ?? 0) < STAGE_COUNT);
-  const [at, setAt] = useState(firstOpen < 0 ? 0 : firstOpen);
-  const rail = useRef<HTMLDivElement>(null);
+  const open = VENUES.findIndex((v) => (prog[v.id] ?? 0) < STAGE_COUNT);
+  const [at, setAt] = useState(open < 0 ? 0 : open);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [drag, setDrag] = useState(0);
+  const start = useRef<{ x: number; id: number } | null>(null);
+
   useEffect(() => {
     if (game === 'bj21') resume21();
-  }, [game]);
-  const show = (i: number, smooth = true) => {
-    const el = rail.current?.children[i] as HTMLElement | undefined;
-    if (!el || !rail.current) return;
-    rail.current.scrollTo({ left: el.offsetLeft - (rail.current.clientWidth - el.clientWidth) / 2, behavior: smooth && !isReduced() ? 'smooth' : 'auto' });
+    setAt(open < 0 ? 0 : open);
+    setPicked(null);
+  }, [game]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const go = (i: number) => {
+    const to = Math.max(0, Math.min(VENUES.length - 1, i));
+    if (to === at) return;
+    playSfx('flick');
+    setAt(to);
+    setPicked(null);
   };
-  useEffect(() => show(at, false), [game]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (document.querySelector('.sheet-wrap')) return;
+      if (e.key === 'ArrowRight') go(at + 1);
+      if (e.key === 'ArrowLeft') go(at - 1);
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  });
+
   if (game === 'bj21' && t21) return <Play21Page />;
 
-  const onScroll = () => {
-    const r = rail.current;
-    if (!r) return;
-    const mid = r.scrollLeft + r.clientWidth / 2;
-    let best = 0;
-    [...r.children].forEach((c, i) => {
-      const d = (el: HTMLElement) => Math.abs(el.offsetLeft + el.clientWidth / 2 - mid);
-      if (d(c as HTMLElement) < d(r.children[best] as HTMLElement)) best = i;
-    });
-    if (best !== at) setAt(best);
+  const down = (e: PointerEvent<HTMLDivElement>) => {
+    start.current = { x: e.clientX, id: e.pointerId };
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
-  const play = (v: number, s: number) => {
-    unlockAudio();
-    if (game === 'uk7') playCareer(v, s);
-    else start21(careerConfig21(v, s));
+  const move = (e: PointerEvent) => {
+    if (start.current?.id === e.pointerId) setDrag(e.clientX - start.current.x);
   };
+  const up = (e: PointerEvent<HTMLDivElement>) => {
+    if (start.current?.id !== e.pointerId) return;
+    const dx = e.clientX - start.current.x;
+    start.current = null;
+    setDrag(0);
+    if (Math.abs(dx) > 44) go(at - Math.sign(dx) * Math.max(1, Math.round(Math.abs(dx) / 190)));
+    else if (Math.abs(dx) < 6) {
+      // A tap on a neighbour brings it to the middle.
+      const box = e.currentTarget.getBoundingClientRect();
+      const off = (e.clientX - (box.left + box.width / 2)) / box.width;
+      if (Math.abs(off) > 0.24) go(at + Math.sign(off));
+    }
+  };
+
+  const v = VENUES[at];
+  const done = prog[v.id] ?? 0;
+  const unlocked = venueUnlocked(prog, at);
+  const stage = picked ?? Math.min(done, STAGE_COUNT - 1);
   const trophies = trophyCount(prog);
+  const play = () => {
+    unlockAudio();
+    if (game === 'uk7') playCareer(at, stage);
+    else start21(careerConfig21(at, stage));
+  };
 
   return (
-    <div className="screen page career" style={venueStyle(at)}>
+    <div className="screen page tour felt-room" style={feltStyle(at)}>
       <AppHeader onBack={() => navigate('/')} backLabel="Home" />
-      <div className="body">
-        <p className="eyebrow">World Tour</p>
-        <h1 className="title h2">{game === 'uk7' ? 'UK7 Career' : 'Blackjack 21 Career'}</h1>
-        <div className="tabs2" role="tablist" aria-label="Career">
-          <button role="tab" aria-selected={game === 'uk7'} className={game === 'uk7' ? 'on' : ''} onClick={() => navigate('/career')}>
-            UK7
-          </button>
-          <button role="tab" aria-selected={game === 'bj21'} className={game === 'bj21' ? 'on' : ''} onClick={() => navigate('/career/21')}>
-            Blackjack 21
-          </button>
+      <div className="body tour-body">
+        <div className="tour-top">
+          <h1>World Tour</h1>
+          <div className="switch2" role="tablist" aria-label="Game">
+            {(['uk7', 'bj21'] as const).map((g) => (
+              <button key={g} role="tab" aria-selected={game === g} onClick={() => navigate(g === 'uk7' ? '/career' : '/career/21')}>
+                <SuitIcon suit={GAME_SUIT[g]} /> {g === 'uk7' ? 'UK7' : 'Blackjack 21'}
+              </button>
+            ))}
+          </div>
         </div>
-        <p className="career-rank">
-          Rank <b>{rankOf(prog)}</b> · {trophies} of {VENUES.length} trophies
-        </p>
-        <div className="rolo-wrap">
-          <button className="rolo-nav l" aria-label="Previous city" disabled={at === 0} onClick={() => show(at - 1)}>
-            <Icon name="back" />
-          </button>
-          <div className="rolo" ref={rail} onScroll={onScroll} data-testid="rolodex">
-            {VENUES.map((v, i) => {
-              const done = prog[v.id] ?? 0;
-              const open = venueUnlocked(prog, i);
+
+        <div className="deck" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => ((start.current = null), setDrag(0))} data-testid="rolodex">
+          {VENUES.map((x, i) => {
+            const d = i - at + drag / 190;
+            const far = Math.min(3.4, Math.abs(d));
+            return (
+              <CityCard
+                key={x.id}
+                venue={i}
+                game={game}
+                // Cities you have not reached lie face down; the one you stop on turns over so you can see where you are headed.
+                down={!venueUnlocked(prog, i) && i !== at}
+                className={`${i === at ? 'front' : ''} ${start.current ? 'held' : ''}`}
+                style={{ ['--x' as string]: `${Math.sign(d) * (far * 62 - Math.max(0, far - 1) * 22)}%`, ['--r' as string]: `${d * 5}deg`, ['--y' as string]: `${far * far * 5}px`, ['--s' as string]: String(1 - Math.min(0.24, far * 0.12)), zIndex: 20 - Math.round(Math.abs(d) * 2), visibility: Math.abs(d) > 3.3 ? 'hidden' : undefined } as CSSProperties}
+              />
+            );
+          })}
+        </div>
+
+        <div className="ranks" role="group" aria-label="Cities">
+          {VENUES.map((x, i) => (
+            <button key={x.id} className={`rank-key ${i === at ? 'on' : ''} ${venueUnlocked(prog, i) ? '' : 'shut'}`} aria-label={x.city} aria-pressed={i === at} onClick={() => go(i)} data-testid={`venue-${x.id}`}>
+              {CITY_RANKS[i]}
+            </button>
+          ))}
+        </div>
+
+        <section className="city" aria-live="polite">
+          <h2>{v.city}</h2>
+          <p className="city-room">{v.room}</p>
+          <div className="spots" role="radiogroup" aria-label="Stages">
+            {STAGES.map((name, s) => {
+              const ok = unlocked && stageUnlocked(prog, at, s);
               return (
-                <article key={v.id} className={`venue ${i === at ? 'on' : ''} ${open ? '' : 'locked'}`} style={venueStyle(i)} data-testid={`venue-${v.id}`}>
-                  <div className="venue-art">
-                    <Skyline id={v.id} />
-                    {done === STAGE_COUNT && <span className="venue-won"><Icon name="star" /> {v.trophy}</span>}
-                    {!open && <span className="venue-lock"><Icon name="lock" /></span>}
-                  </div>
-                  <h2>{v.city}</h2>
-                  <p className="venue-room">{v.room}</p>
-                  {open ? (
-                    <ol className="stages">
-                      {STAGES.map((name, s) => {
-                        const ok = stageUnlocked(prog, i, s);
-                        return (
-                          <li key={name}>
-                            <button disabled={!ok} tabIndex={i === at ? 0 : -1} className={s < done ? 'done' : ok ? 'next' : ''} onClick={() => play(i, s)} data-testid={`stage-${i}-${s}`}>
-                              <span>
-                                <strong>{name}</strong>
-                                <small>{stageText(game, i, s)}</small>
-                              </span>
-                              <Icon name={s < done ? 'star' : ok ? 'next' : 'lock'} />
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  ) : (
-                    <p className="venue-need">Win the {VENUES[i - 1].trophy} in {VENUES[i - 1].city} to unlock.</p>
-                  )}
-                </article>
+                <button key={name} role="radio" aria-checked={unlocked && stage === s} disabled={!ok} className={`spot ${unlocked && stage === s ? 'on' : ''}`} onClick={() => (playSfx('chip'), setPicked(s))} data-testid={`stage-${at}-${s}`}>
+                  <span className="spot-ring">{s < done && <img src="/art/chips/face-50.webp" alt="Won" draggable={false} />}</span>
+                  {name}
+                </button>
               );
             })}
           </div>
-          <button className="rolo-nav r" aria-label="Next city" disabled={at === VENUES.length - 1} onClick={() => show(at + 1)}>
-            <Icon name="next" />
-          </button>
-        </div>
+          <p className="city-brief">{unlocked ? brief(game, at, stage) : `Win all three stages in ${VENUES[at - 1].city} to get a seat here.`}</p>
+          {unlocked ? (
+            <button className="plaque green wide" onClick={play} data-testid="play-stage">
+              {stage < done ? 'Replay' : 'Play'} the {STAGES[stage].toLowerCase()}
+            </button>
+          ) : (
+            <button className="plaque wide" onClick={() => go(Math.max(0, open))}>
+              Go to {VENUES[Math.max(0, open)].city}
+            </button>
+          )}
+          <p className="city-rank">
+            {trophies === 0 ? `Your rank is ${rankOf(prog)}. Win a city to earn its trophy.` : `Your rank is ${rankOf(prog)}, with ${trophies} of 8 trophies.`}
+          </p>
+          <p className="city-credit">
+            Photograph by <a href={PHOTO_CREDIT[v.id].page} target="_blank" rel="noreferrer">{PHOTO_CREDIT[v.id].by}</a>, {PHOTO_CREDIT[v.id].licence}
+          </p>
+        </section>
       </div>
     </div>
   );

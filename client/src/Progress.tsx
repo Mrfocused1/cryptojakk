@@ -1,30 +1,23 @@
 import { useState } from 'react';
-import { ACHIEVEMENTS, HAND_COSMETICS, VENUES, challengesFor, dayKey, handUnlocked, levelOf } from '@shared/progress';
-import { AppHeader, Icon } from './components';
-import { HAND_VARIANTS, handImage } from './hands';
+import { ACHIEVEMENTS, HAND_COSMETICS, VENUES, challengesFor, dayKey, handUnlocked, levelOf, rankOf } from '@shared/progress';
+import { CityCard } from './Career';
+import { Tray } from './chips';
+import { AppHeader, CardFace, Icon } from './components';
+import { HAND_VARIANTS, anchorsFor, fanLayout, handImage } from './hands';
 import { useLastAward, useProfile } from './profile';
 import { setHands, useHands } from './prefs';
 import { navigate } from './router';
+import { playSfx } from './sound';
 
-/** "+40 XP" plus anything just earned. */
+/** What the last hand earned. */
 export function AwardLine() {
   const a = useLastAward();
   if (!a || !a.xp) return null;
+  const extra = [...a.achievements.map((x) => x.title), ...a.challenges.map((c) => c.title)];
   return (
     <p className="award" data-testid="award">
-      <b>+{a.xp} XP</b>
-      {[...a.achievements.map((x) => `Achievement: ${x.title}`), ...a.challenges.map((c) => `Daily done: ${c.title}`)].map((t) => (
-        <span key={t}>{t}</span>
-      ))}
+      <b>+{a.xp} XP</b> {extra.length > 0 && extra.join(', ')}
     </p>
-  );
-}
-
-function Bar({ value, max }: { value: number; max: number }) {
-  return (
-    <i className="bar" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max}>
-      <u style={{ width: `${Math.min(100, (value / max) * 100)}%` }} />
-    </i>
   );
 }
 
@@ -32,12 +25,16 @@ export function LevelStrip() {
   const p = useProfile();
   const l = levelOf(p.xp);
   return (
-    <button className="level-strip" onClick={() => navigate('/progress')} data-testid="level-strip">
-      <b>Level {l.level}</b>
-      <Bar value={l.into} max={l.need} />
-      <small>
-        {l.into}/{l.need} XP
-      </small>
+    <button className="level" onClick={() => navigate('/progress')} data-testid="level-strip">
+      <span className="level-chip">
+        <img src="/art/chips/face-50.webp" alt="" draggable={false} />
+        <b>{l.level}</b>
+      </span>
+      <span className="level-t">
+        Level {l.level}
+        <Tray value={l.into} max={l.need} />
+        <small>{l.need - l.into} XP to the next level</small>
+      </span>
     </button>
   );
 }
@@ -46,73 +43,92 @@ export function ProgressPage() {
   const p = useProfile();
   const day = dayKey(new Date());
   const daily = p.daily.day === day ? p.daily.progress : {};
-  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '0%');
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '–');
   const settled = p.bj21.won + p.bj21.lost + p.bj21.pushed;
+  const lines: Array<[string, string | number, string | number]> = [
+    ['Hands played', p.uk7.played, settled],
+    ['Won', p.uk7.won, p.bj21.won],
+    ['Win rate', pct(p.uk7.won, p.uk7.played), pct(p.bj21.won, settled)],
+    ['Best run', p.uk7.best || '–', ''],
+    ['Blackjacks', '', p.bj21.blackjacks || '–'],
+    ['Tour rank', rankOf(p.career.uk7), rankOf(p.career.bj21)],
+  ];
   return (
     <div className="screen page">
       <AppHeader onBack={() => navigate('/')} backLabel="Home" />
-      <div className="body narrow progress">
-        <h1 className="title h2">Your Progress</h1>
+      <div className="body card-room">
+        <h1>Your record</h1>
         <LevelStrip />
-        <h2>Today's challenges</h2>
-        <ul className="plist">
+
+        <div className="score">
+          <table>
+            <thead>
+              <tr>
+                <td />
+                <th scope="col">UK7</th>
+                <th scope="col">21</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map(([name, a, b]) => (
+                <tr key={name}>
+                  <th scope="row">{name}</th>
+                  <td>{a}</td>
+                  <td>{b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <h2>Today</h2>
+        <ul className="today">
           {challengesFor(day).map((c) => {
             const n = Math.min(c.goal, daily[c.id] ?? 0);
             return (
               <li key={c.id} className={n >= c.goal ? 'done' : ''}>
-                <span>
-                  <strong>{c.title}</strong>
-                  <Bar value={n} max={c.goal} />
+                <span className="today-chips" aria-hidden="true">
+                  {Array.from({ length: c.goal }, (_, i) => (
+                    <i key={i} className={i < n ? 'in' : ''} />
+                  ))}
                 </span>
-                <em>{n >= c.goal ? 'Done' : `${n}/${c.goal} · ${c.xp} XP`}</em>
+                <strong>{c.title}</strong>
+                <small>{n >= c.goal ? `Done, ${c.xp} XP earned` : `${n} of ${c.goal}, worth ${c.xp} XP`}</small>
               </li>
             );
           })}
         </ul>
-        <h2>UK7 Blackjack</h2>
-        <dl className="stats">
-          <div><dt>Played</dt><dd>{p.uk7.played}</dd></div>
-          <div><dt>Won</dt><dd>{p.uk7.won}</dd></div>
-          <div><dt>Win rate</dt><dd>{pct(p.uk7.won, p.uk7.played)}</dd></div>
-          <div><dt>Best streak</dt><dd>{p.uk7.best}</dd></div>
-        </dl>
-        <h2>Blackjack 21</h2>
-        <dl className="stats">
-          <div><dt>Rounds</dt><dd>{p.bj21.rounds}</dd></div>
-          <div><dt>Hands won</dt><dd>{p.bj21.won}</dd></div>
-          <div><dt>Win rate</dt><dd>{pct(p.bj21.won, settled)}</dd></div>
-          <div><dt>Blackjacks</dt><dd>{p.bj21.blackjacks}</dd></div>
-        </dl>
-        <h2>Trophies</h2>
+
+        <h2>Cities won</h2>
         {p.trophies.length === 0 ? (
-          <p className="quiet">Win all three stages in a city to earn its trophy.</p>
+          <p className="plain">
+            None yet. <button onClick={() => navigate('/career')}>Start in London</button>
+          </p>
         ) : (
-          <ul className="trophies">
+          <ul className="won">
             {p.trophies.map((t) => {
-              const v = VENUES.find((x) => x.id === t.venue)!;
+              const i = VENUES.findIndex((x) => x.id === t.venue);
               return (
-                <li key={`${t.game}${t.venue}`} style={{ color: v.accent }}>
-                  <Icon name="star" />
-                  <strong>{v.trophy}</strong>
-                  <small>{t.game === 'uk7' ? 'UK7' : 'Blackjack 21'}</small>
+                <li key={`${t.game}${t.venue}`}>
+                  <CityCard venue={i} game={t.game} />
+                  {VENUES[i].trophy}
                 </li>
               );
             })}
           </ul>
         )}
-        <h2>Achievements</h2>
-        <ul className="plist">
+
+        <h2>Feats</h2>
+        <ul className="feats">
           {ACHIEVEMENTS.map((a) => (
             <li key={a.id} className={p.achievements[a.id] ? 'done' : ''}>
-              <span>
-                <strong>{a.title}</strong>
-                <small>{a.text}</small>
-              </span>
-              <em>{p.achievements[a.id] ? 'Done' : `${a.xp} XP`}</em>
+              <strong>{a.title}</strong>
+              <span>{a.text}</span>
+              <small>{p.achievements[a.id] ? 'Done' : `${a.xp} XP`}</small>
             </li>
           ))}
         </ul>
-        <p className="quiet">Progress is saved in this browser only. Clearing your browser data removes it.</p>
+        <p className="plain">This record is kept in this browser. Clearing your browser data erases it.</p>
       </div>
     </div>
   );
@@ -121,8 +137,39 @@ export function ProgressPage() {
 export function unlockText(id: string): string {
   const c = HAND_COSMETICS.find((h) => h.id === id);
   if (!c) return '';
-  const parts = [c.level && `reach level ${c.level}`, c.trophies && `win ${c.trophies} ${c.trophies === 1 ? 'trophy' : 'trophies'}`].filter(Boolean).join(' or ');
+  const parts = [c.level && `reach level ${c.level}`, c.trophies && `win ${c.trophies} ${c.trophies === 1 ? 'city' : 'cities'}`].filter(Boolean).join(' or ');
   return parts && parts[0].toUpperCase() + parts.slice(1);
+}
+
+const SHOW = ['10', 'J', 'Q', 'K', 'A'] as const;
+
+/** The hand as it looks at the table: holding a royal flush, or laying down its last card. */
+function HandModel({ id, pose }: { id: string; pose: 'hold' | 'reach' }) {
+  const a = anchorsFor(id);
+  if (pose === 'reach') {
+    const u = (n: number, of: number) => `${(n / of) * 100}%`;
+    return (
+      <div className="model reach" style={{ aspectRatio: `${a.reachW} / ${a.reachH}` }}>
+        <img src={handImage(id, 'reach')} alt="" draggable={false} />
+        <span className="model-card" style={{ left: u(a.reachCardX, a.reachW), top: u(a.reachCardY, a.reachH), width: u(a.reachCardW, a.reachW) }}>
+          <CardFace noTag card={{ id: 'AS', rank: 'A', suit: 'S' }} />
+        </span>
+        <img src={handImage(id, 'reach-thumb')} alt="" draggable={false} />
+      </div>
+    );
+  }
+  const fan = fanLayout(5, a);
+  return (
+    <div className="model hold" style={{ aspectRatio: `${a.holdW} / ${a.holdH}` }}>
+      <img src={handImage(id, 'hold-back')} alt="" draggable={false} />
+      {fan.cards.map((c, i) => (
+        <span key={i} className="model-card" style={{ left: `${((c.cx - a.cardW / 2) / a.holdW) * 100}%`, top: `${((c.cy - (a.cardW * 1.565) / 2) / a.holdH) * 100}%`, width: `${(a.cardW / a.holdW) * 100}%`, rotate: `${c.rot}deg` }}>
+          <CardFace noTag card={{ id: `${SHOW[i]}S`, rank: SHOW[i], suit: 'S' }} />
+        </span>
+      ))}
+      <img src={handImage(id, 'hold-thumb')} alt="" draggable={false} />
+    </div>
+  );
 }
 
 export function HandsPage() {
@@ -136,32 +183,31 @@ export function HandsPage() {
   return (
     <div className="screen page">
       <AppHeader onBack={() => navigate('/')} backLabel="Home" />
-      <div className="body narrow showroom">
-        <h1 className="title h2">Hand Collection</h1>
-        <div className={`show-stage tier-${c.tier}`}>
-          <img key={`${id}${pose}`} src={handImage(id, pose === 'hold' ? 'hold-back' : 'reach')} alt={`${label(id)} hand, ${pose === 'hold' ? 'holding' : 'playing a card'}`} />
-          {pose === 'hold' && <img key={`${id}t`} src={handImage(id, 'hold-thumb')} alt="" />}
-        </div>
-        <div className="tabs2" role="tablist" aria-label="Pose">
-          <button role="tab" aria-selected={pose === 'hold'} className={pose === 'hold' ? 'on' : ''} onClick={() => setPose('hold')}>Holding</button>
-          <button role="tab" aria-selected={pose === 'reach'} className={pose === 'reach' ? 'on' : ''} onClick={() => setPose('reach')}>Playing</button>
-        </div>
-        <p className={`tier tier-${c.tier}`}>{c.tier}</p>
-        <h2 className="title h3">{label(id)}</h2>
-        <p className="subtitle">{c.about}</p>
-        <button className="pill primary wide" disabled={!open || equipped === id} onClick={() => setHands(id)} data-testid="equip">
-          {equipped === id ? 'Equipped' : open ? 'Equip' : unlockText(id)}
+      <div className="body hands-room">
+        <button className="stage-hand" onClick={() => (playSfx(pose === 'hold' ? 'flick' : 'fan'), setPose(pose === 'hold' ? 'reach' : 'hold'))} aria-label={pose === 'hold' ? 'See it play a card' : 'See it hold cards'} data-testid="pose">
+          <HandModel key={`${id}${pose}`} id={id} pose={pose} />
         </button>
-        <div className="show-grid">
-          {HAND_COSMETICS.map((h) => (
-            <button key={h.id} className={`tier-${h.tier} ${h.id === id ? 'on' : ''} ${handUnlocked(p, h.id) ? '' : 'locked'}`} onClick={() => setId(h.id)} aria-label={`${label(h.id)}, ${h.tier}${handUnlocked(p, h.id) ? '' : ', locked'}`}>
-              <img src={handImage(h.id, 'thumb')} alt="" loading="lazy" />
-              <span>{label(h.id)}</span>
-              {!handUnlocked(p, h.id) && <Icon name="lock" />}
-            </button>
-          ))}
+        <div className="hand-info">
+          <h1>{label(id)}</h1>
+          <p className="hand-about">{c.about}</p>
+          <p className="hand-tier">
+            {c.tier}. {open ? (equipped === id ? 'You are wearing it.' : 'Yours to wear.') : `${unlockText(id)} to unlock it.`}
+          </p>
+          <button className="plaque green wide" disabled={!open || equipped === id} onClick={() => (playSfx('fan'), setHands(id))} data-testid="equip">
+            {equipped === id ? 'Wearing' : open ? 'Wear this hand' : 'Locked'}
+          </button>
+          <ul className="hand-tray">
+            {HAND_COSMETICS.map((h) => (
+              <li key={h.id}>
+                <button className={`${h.id === id ? 'on' : ''} ${handUnlocked(p, h.id) ? '' : 'locked'}`} onClick={() => (playSfx('pop'), setPose('hold'), setId(h.id))} aria-label={`${label(h.id)}, ${h.tier}${handUnlocked(p, h.id) ? '' : ', locked'}`}>
+                  <img src={handImage(h.id, 'thumb')} alt="" loading="lazy" draggable={false} />
+                  {!handUnlocked(p, h.id) && <Icon name="lock" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="plain">Hands are for show. They never change your cards, and nothing here costs money.</p>
         </div>
-        <p className="quiet">Hands change how the table looks, never how it plays. Nothing here costs money.</p>
       </div>
     </div>
   );
