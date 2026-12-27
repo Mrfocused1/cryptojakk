@@ -10,6 +10,7 @@ import {
   type ServerMessage,
 } from './protocol';
 import { type Profile, Room, type RoomDeps, type RoomError, type RoomSave } from './room';
+import { type BotLevel, BOT_JAKK_RATE } from './ai';
 import { cryptoInt, cryptoRng } from './rng';
 import { DEFAULT_TIMING, type Timing } from './timing';
 
@@ -24,6 +25,8 @@ export interface LocalGameOptions {
   rng?: () => number;
   timing?: Partial<Timing>;
   botJakkRate?: number;
+  botLevel?: BotLevel;
+  botNames?: readonly string[];
   now?: () => number;
 }
 
@@ -37,7 +40,9 @@ export class LocalGame {
     this.deps = {
       rng: opts.rng ?? cryptoRng,
       timing: { ...DEFAULT_TIMING, ...opts.timing },
-      botJakkRate: opts.botJakkRate ?? 0.9,
+      botJakkRate: opts.botJakkRate ?? BOT_JAKK_RATE[opts.botLevel ?? 'moderate'],
+      botLevel: opts.botLevel,
+      botNames: opts.botNames,
       send: (_pid, msg) => {
         if (this.closed) return;
         opts.onMessage(msg);

@@ -23,6 +23,8 @@ export interface RulesConfig {
   /** Cards drawn when the hand is emptied illegally (no JAKK, Queen, 2-player King/8). The player stays in. */
   finishPenalty: number;
   jakkEnabled: boolean;
+  /** Reshuffling leaves the last round of plays (one card per active seat) on the discard pile, when there are more than that. */
+  keepRecentDiscards: boolean;
 
   // ---- house rules (host-configurable, lobby only) ----
   /** true: any card may cover a Queen. false (strict): same suit or another Queen. */
@@ -66,6 +68,7 @@ export const DEFAULT_RULES: RulesConfig = {
   uncoveredQueenPenalty: 1,
   finishPenalty: 1,
   jakkEnabled: true,
+  keepRecentDiscards: true,
   flexibleQueenCover: true,
   mixedStacking: true,
   bringBacks: false,

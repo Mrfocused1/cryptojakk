@@ -100,8 +100,12 @@ export function cardLabel(c: Pick<Card, 'rank' | 'suit'>): string {
   return `${c.rank}${SUIT_SYMBOL[c.suit]}`;
 }
 
-/** Two cards connect in a sequence when they share a rank, or share a suit with ranks exactly one apart. */
+/**
+ * May `next` follow `prev` in a sequence? Same rank, or same suit with ranks exactly one apart.
+ * Exception (PRD 2026-12-27): a red Jack may run into EITHER red 10. One-way: a red 10 only runs up to its own suit's Jack.
+ */
 export function connects(prev: Card, next: Card): boolean {
   if (prev.rank === next.rank) return true;
+  if (isRedJack(prev) && next.rank === '10' && isRedSuit(next.suit)) return true;
   return prev.suit === next.suit && Math.abs(rankValue(prev.rank) - rankValue(next.rank)) === 1;
 }

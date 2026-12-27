@@ -168,10 +168,12 @@ function drawCards(s: GameState, pid: PlayerId, count: number, rng: Rng, events:
   while (drawn.length < count) {
     if (s.drawPile.length === 0) {
       if (s.discard.length > 1) {
-        const top = s.discard[s.discard.length - 1];
-        const rest = s.discard.slice(0, -1);
+        // Keep roughly the last round of plays visible; if the pile is too short for that, keep only the top card.
+        const round = s.players.length - s.out.length;
+        const keep = s.rules.keepRecentDiscards && s.discard.length > round ? round : 1;
+        const rest = s.discard.slice(0, -keep);
         s.drawPile = shuffle(rest, rng);
-        s.discard = [top];
+        s.discard = s.discard.slice(-keep);
         events.push({ type: 'reshuffled', playerId: pid, count: rest.length });
       } else {
         if (++guard > s.players.length + 1) break;

@@ -1,4 +1,4 @@
-import { chooseBotAction } from './ai';
+import { type BotLevel, chooseBotAction } from './ai';
 import {
   type Action,
   type GameEvent,
@@ -46,6 +46,10 @@ export interface RoomDeps {
   rng: Rng;
   timing: Timing;
   botJakkRate: number;
+  /** Default 'moderate'. */
+  botLevel?: BotLevel;
+  /** Names for the CPU seats, in order (career opponents). Falls back to BOT_NAMES. */
+  botNames?: readonly string[];
   send(playerId: PlayerId, msg: ServerMessage): void;
   now(): number;
   /** Called exactly once when the room is gone (hub removes it from its maps). */
@@ -376,7 +380,7 @@ export class Room {
 
   private nextBotProfile(): Profile {
     const used = new Set(this.seats.map((s) => s.name));
-    const name = BOT_NAMES.find((n) => !used.has(n)) ?? `CPU ${this.seats.length}`;
+    const name = [...(this.deps.botNames ?? []), ...BOT_NAMES].find((n) => !used.has(n)) ?? `CPU ${this.seats.length}`;
     const idx = secureInt(0, 0xffffff).toString(36);
     return {
       playerId: `bot_${idx}${this.seats.length}`,
@@ -617,7 +621,7 @@ export class Room {
   private actFor(pid: PlayerId): void {
     const st = this.state!;
     const view = toPlayerView(st, pid);
-    const move = chooseBotAction(view, { declareJakk: this.deps.rng() < this.deps.botJakkRate });
+    const move = chooseBotAction(view, { declareJakk: this.deps.rng() < this.deps.botJakkRate, level: this.deps.botLevel, rng: this.deps.rng });
     if (!move) return;
     const res = this.applyInternal({ ...move, playerId: pid } as Action, 'bot');
     if (!res.ok) {

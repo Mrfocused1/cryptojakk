@@ -8,17 +8,37 @@ import {
   type Suit,
   SUITS,
   connects,
+  type GameState,
+  type Rng,
+  applyAction,
+  buildDeck,
   coversQueen,
   getAddableCardIds,
   getLegalCardIds,
   isPowerRank,
   previewPlay,
+  shuffle,
+  toPlayerView,
 } from './engine';
 
 export interface BotOptions {
   /** Whether this bot will declare JAKK when a finish looks plausible next turn. The SERVER rolls this (~90% true). */
   declareJakk: boolean;
+  /** Default 'moderate'. */
+  level?: BotLevel;
+  /** Needed by 'easy' (random choices) and 'hard' (sampled futures). Default Math.random. */
+  rng?: Rng;
 }
+
+export const BOT_LEVELS = ['easy', 'moderate', 'hard'] as const;
+/**
+ * easy     - a random short legal move, no planning; the room makes it forget the last-cards call about half the time
+ * moderate - scores every legal move
+ * hard     - replays its best few moves against sampled deals of the cards it CANNOT see (never the real hidden hands)
+ */
+export type BotLevel = (typeof BOT_LEVELS)[number];
+/** How often a bot of each level remembers the last-cards call. */
+export const BOT_JAKK_RATE: Record<BotLevel, number> = { easy: 0.5, moderate: 0.9, hard: 1 };
 
 const MAX_CANDIDATES = 500;
 const MAX_DEPTH = 8;
@@ -142,9 +162,16 @@ export function chooseBotAction(view: PlayerView, opts: BotOptions): PlayerActio
   const threatened = !!next && next.count <= 2;
   const cands = enumerate(view);
   if (cands.length === 0) return passAction(view.penalty ? 'takePenalty' : 'draw');
-  for (const c of cands) c.score = scoreCandidate(view, c, threatened);
-  cands.sort((a, b) => b.score - a.score);
-  const best = cands[0];
+  let best: Candidate;
+  if (opts.level === 'easy') {
+    const short = cands.filter((c) => c.ids.length <= 2);
+    const pool = short.length > 0 ? short : cands;
+    best = pool[Math.min(pool.length - 1, Math.floor((opts.rng ?? Math.random)() * pool.length))];
+  } else {
+    for (const c of cands) c.score = scoreCandidate(view, c, threatened);
+    cands.sort((a, b) => b.score - a.score);
+    best = opts.level === 'hard' ? pickBySampling(view, cands, declareFor, opts.rng ?? Math.random) : cands[0];
+  }
   // Under a penalty, never stack when we could survive cheaply and stacking is not an attack... keep it simple: defend.
   const action: PlayerAction = { type: 'play', cardIds: best.ids };
   if (best.suit) action.suit = best.suit;
@@ -152,3 +179,79 @@ export function chooseBotAction(view: PlayerView, opts: BotOptions): PlayerActio
   return action;
 }
 
+
+// ---------------------------------------------------------------- hard: sampled futures
+
+const SAMPLE_CANDIDATES = 4;
+const SAMPLES = 8;
+const ROLLOUT_TURNS = 14;
+
+/**
+ * One full deal consistent with everything the bot may know: its own hand, the top card and the public counts.
+ * Every other card is unseen and dealt at random, so the real hidden hands never influence the result.
+ */
+export function sampleState(view: PlayerView, rng: Rng): GameState {
+  const known = new Set([...view.hand.map((c) => c.id), view.topDiscard.id]);
+  const unseen = shuffle(buildDeck().filter((c) => !known.has(c.id)), rng);
+  const hands: GameState['hands'] = {};
+  for (const p of view.players) hands[p] = p === view.you ? view.hand.slice() : unseen.splice(0, view.handCounts[p]);
+  const under = unseen.splice(0, Math.max(0, view.discardCount - 1));
+  return {
+    version: 0,
+    rules: view.rules,
+    players: [...view.players],
+    hands,
+    drawPile: unseen,
+    discard: [...under, view.topDiscard],
+    activeSuit: view.activeSuit,
+    direction: view.direction,
+    turn: view.players.indexOf(view.turn),
+    dealer: view.players.indexOf(view.dealer),
+    penalty: view.penalty ? { ...view.penalty } : null,
+    jakk: { ...view.jakk },
+    out: [...view.out],
+    provisional: [...view.provisional],
+    awaitingSuit: view.awaitingSuit,
+    coverNeeded: view.coverNeeded,
+    opening: view.opening,
+    turns: 0,
+    winner: null,
+    handOver: null,
+  };
+}
+
+function evaluate(s: GameState, me: string): number {
+  if (s.handOver) return s.handOver.winner === me ? 100 : s.handOver.winner ? -100 : 0;
+  const others = s.players.filter((p) => p !== me && !s.out.includes(p)).map((p) => s.hands[p].length);
+  return (others.length ? Math.min(...others) : 10) * 3 - s.hands[me].length * 4;
+}
+
+function pickBySampling(view: PlayerView, cands: Candidate[], declareFor: (r: readonly Card[]) => boolean, rng: Rng): Candidate {
+  if (cands[0].outcome.wins || cands.length === 1) return cands[0];
+  const top = cands.slice(0, SAMPLE_CANDIDATES);
+  const totals = top.map(() => 0);
+  for (let i = 0; i < SAMPLES; i++) {
+    const deal = sampleState(view, rng); // the same deal for every candidate: a fair comparison
+    top.forEach((c, k) => {
+      const first = applyAction(deal, { type: 'play', playerId: view.you, cardIds: c.ids, suit: c.suit, declareJakk: declareFor(c.remaining) }, rng);
+      if (!first.ok) {
+        totals[k] -= 100;
+        return;
+      }
+      let s = first.state;
+      for (let t = 0; t < ROLLOUT_TURNS && !s.handOver; t++) {
+        const pid = s.players[s.turn];
+        const move = chooseBotAction(toPlayerView(s, pid), { declareJakk: true });
+        const r = move && applyAction(s, { ...move, playerId: pid }, rng);
+        if (!r || !r.ok) break;
+        s = r.state;
+      }
+      totals[k] += evaluate(s, view.you);
+    });
+  }
+  // the heuristic score breaks near-ties, so noise alone does not overturn a clearly better move
+  const value = (k: number) => totals[k] / SAMPLES + top[k].score / 40;
+  let best = 0;
+  for (let k = 1; k < top.length; k++) if (value(k) > value(best)) best = k;
+  return top[best];
+}
