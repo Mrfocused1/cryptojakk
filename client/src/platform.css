@@ -73,7 +73,7 @@
 .pick { display: grid; }
 .pick-side { position: relative; padding: 20px 0 26px; }
 .pick-side + .pick-side { border-top: 2px solid rgba(225, 204, 148, 0.5); }
-.pick-side h2 { font: italic 900 2.5rem/1 var(--display); letter-spacing: -0.03em; color: var(--gold-2); }
+.pick-side h2 { font: italic 900 2.5rem/1 var(--display); letter-spacing: -0.03em; color: #fff; }
 .pick-side > p { max-width: min(25ch, 56%); margin: 8px 0 18px; font-size: 1rem; line-height: 1.45; }
 .pick-cards { position: absolute; right: -6px; top: 18px; width: 150px; height: 190px; padding: 0; border: 0; background: none; --cw: 62px; }
 .pick-cards .card { position: absolute; left: 50%; top: 24px; margin-left: calc(var(--cw) / -2); transform-origin: 50% 165%; rotate: calc(var(--n) * 6.5deg); transition: rotate 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
