@@ -43,7 +43,8 @@ export class Hub {
   private heartbeat: NodeJS.Timeout;
   private readonly log: (m: string) => void;
 
-  constructor(opts: ServerOptions = {}) {
+  /** `onHandOver` runs once for every finished hand in any room. */
+  constructor(opts: ServerOptions = {}, onHandOver?: () => void) {
     this.timing = { ...DEFAULT_TIMING, ...opts.timing };
     this.maxRooms = opts.maxRooms ?? DEFAULT_MAX_ROOMS;
     this.rate = opts.rateLimit ?? DEFAULT_RATE_LIMIT;
@@ -56,6 +57,7 @@ export class Hub {
       now: () => Date.now(),
       onDestroy: (room) => this.onRoomDestroyed(room),
       log: this.log,
+      onHandOver,
     };
     this.sweeper = setInterval(() => this.sweep(), this.timing.sweepIntervalMs);
     this.heartbeat = setInterval(() => this.beat(), this.timing.heartbeatIntervalMs);

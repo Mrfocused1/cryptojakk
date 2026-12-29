@@ -55,6 +55,8 @@ export interface RoomDeps {
   /** Called exactly once when the room is gone (hub removes it from its maps). */
   onDestroy(room: Room, reason: 'expired' | 'idle' | 'empty'): void;
   log(msg: string): void;
+  /** Called once for each finished hand. */
+  onHandOver?(): void;
 }
 
 export interface Profile {
@@ -555,6 +557,7 @@ export class Room {
       if (this.scores[w] >= this.options.handsToWin) this.matchWinner = w;
     }
     this.phase = this.matchWinner ? 'finished' : 'handOver';
+    this.deps.onHandOver?.();
   }
 
   // ------------------------------------------------------------------ bots / away players / turn timer

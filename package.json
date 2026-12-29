@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Crypto Jakk - UK-style Blackjack (card-shedding) multiplayer game: rules engine, WebSocket server, client scaffold",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "scripts": {
     "dev": "concurrently -k -n server,client -c blue,green \"cross-env PORT=3001 tsx watch server/main.ts\" \"vite\"",

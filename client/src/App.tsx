@@ -10,6 +10,7 @@ import { Table } from './Table';
 import { Play21Page } from './Table21';
 import { CareerPage } from './Career';
 import { HandsPage, ProgressPage } from './Progress';
+import { AdminPage } from './Admin';
 import { Intro, introWanted } from './intro/Intro';
 
 // Dev-only preview route (tree-shaken from production builds).
@@ -39,6 +40,8 @@ function Routed() {
       return <HowToPlayPage />;
     case 'profile':
       return <GuestEntry mode="edit" onDone={() => navigate('/')} />;
+    case 'admin':
+      return <AdminPage />;
     case 'friends':
       return identity ? <PlayFriends /> : <GuestEntry mode="new" />;
     case 'ai':

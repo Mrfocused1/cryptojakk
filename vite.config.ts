@@ -13,6 +13,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/ws': { target: 'http://localhost:3001', ws: true },
+      '/api': 'http://localhost:3001',
       '/healthz': 'http://localhost:3001',
     },
   },

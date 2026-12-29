@@ -1,5 +1,12 @@
 import { createGameServer } from './app';
 
+// A .env file next to package.json is optional; real environment variables win over it.
+try {
+  process.loadEnvFile();
+} catch {
+  /* no .env */
+}
+
 const port = Number(process.env.PORT) || 3000;
 // PUBLIC_ORIGIN may be a comma-separated list (e.g. a Vercel-hosted client plus this host's own origin).
 const publicOrigin = (process.env.PUBLIC_ORIGIN ?? '')
@@ -7,7 +14,13 @@ const publicOrigin = (process.env.PUBLIC_ORIGIN ?? '')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
-const server = createGameServer({ port, publicOrigin, log: (m) => console.log(`[jakk] ${m}`) });
+const server = createGameServer({
+  port,
+  publicOrigin,
+  dataFile: process.env.DATA_FILE || 'data/jakk.db',
+  adminPasscode: process.env.ADMIN_PASSCODE,
+  log: (m) => console.log(`[jakk] ${m}`),
+});
 server.listen(port).then((p) => {
   console.log(`[jakk] listening on :${p}${publicOrigin.length ? ` (origins ${publicOrigin.join(', ')})` : ''}  ws path /ws`);
 });

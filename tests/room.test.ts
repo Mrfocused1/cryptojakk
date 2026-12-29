@@ -13,6 +13,7 @@ const prof = (id: string): Profile => ({ playerId: id, name: id, avatar: AV });
 function makeRoom() {
   const sent: Array<{ to: PlayerId; msg: ServerMessage }> = [];
   const destroyed: string[] = [];
+  const onHandOver = vi.fn();
   const room = new Room('ROOM1', 'friends', prof('H'), {
     rng: seededRng(3),
     timing: TIMING,
@@ -21,10 +22,11 @@ function makeRoom() {
     now: () => Date.now(),
     onDestroy: (_r, reason) => destroyed.push(reason),
     log: () => {},
+    onHandOver,
   });
   room.join(prof('P'));
   room.setReady('P', true);
-  return { room, sent, destroyed };
+  return { room, sent, destroyed, onHandOver };
 }
 
 /** Put the started room into an exact state (H seated first, P second). */
@@ -53,6 +55,17 @@ describe('Room scheduling after seat changes', () => {
     const v = room.state!.version;
     vi.advanceTimersByTime(TIMING.botMaxMs + 1);
     expect(room.state!.version).toBeGreaterThan(v);
+  });
+
+  it('reports a finished hand exactly once (the admin match count)', () => {
+    const { room, onHandOver } = makeRoom();
+    room.start('H');
+    setState(room, { hands: { H: HAND_H, P: ['9D'] }, top: '9H', turn: 'P', jakk: ['P'] });
+    expect(onHandOver).not.toHaveBeenCalled();
+    expect(room.action('P', room.state!.version, { type: 'play', cardIds: ['9D'] })).toBeNull();
+    expect(room.state!.handOver?.winner).toBe('P');
+    vi.advanceTimersByTime(60_000);
+    expect(onHandOver).toHaveBeenCalledTimes(1);
   });
 
   it('leaving while holding a JAKK declaration: the bot still plays', () => {

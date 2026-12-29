@@ -9,6 +9,7 @@ import { isReduced } from './prefs';
 import { playSfx, vibrate } from './sound';
 import { readStore, removeStore, writeStore } from './storage';
 import { toast } from './store';
+import { reportMatch } from './telemetry';
 
 export const ME = 'me';
 const KEY = 'cj.bj21';
@@ -52,6 +53,8 @@ function outcome(s: Session): Outcome21 {
 }
 const me = (s: State21) => s.seats.find((x) => x.id === ME)!;
 
+export const atTable21 = (): boolean => session !== null && location.pathname === '/blackjack-21';
+
 export const useTable21 = (): Snapshot21 | null =>
   useSyncExternalStore(
     (cb) => {
@@ -88,6 +91,7 @@ function settled(s: Session): void {
   if (!seat.hands.length) return;
   const n = (...k: string[]) => seat.hands.filter((h) => k.includes(h.result!)).length;
   const won = n('win', 'blackjack');
+  reportMatch('bj21', `${s.id}:${s.state.round}`);
   record({
     game: 'bj21',
     id: `${s.id}:${s.state.round}`,

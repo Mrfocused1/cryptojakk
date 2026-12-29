@@ -16,6 +16,10 @@ export interface ServerOptions {
   /** Probability a bot declares JAKK. Default 0.9. */
   botJakkRate?: number;
   log?: (msg: string) => void;
+  /** SQLite file for the admin figures. In memory when omitted. */
+  dataFile?: string;
+  /** Opens the admin page. At least 8 characters; the page stays shut without it. */
+  adminPasscode?: string;
 }
 
 export const DEFAULT_MAX_ROOMS = 2000;

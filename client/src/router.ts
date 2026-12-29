@@ -10,6 +10,7 @@ export type Route =
   | { name: 'progress' }
   | { name: 'hands' }
   | { name: 'profile' }
+  | { name: 'admin' }
   | { name: 'join'; code: string }
   | { name: 'play' }
   | { name: 'loading' };
@@ -37,6 +38,8 @@ export function parsePath(path: string): Route {
       return { name: 'how' };
     case '/profile':
       return { name: 'profile' };
+    case '/admin':
+      return { name: 'admin' };
     case '/play':
       return { name: 'play' };
     case '/loading':

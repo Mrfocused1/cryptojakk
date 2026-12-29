@@ -6,8 +6,10 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import { MAX_MESSAGE_BYTES } from '../shared/protocol';
+import { apiRouter } from './api';
 import type { ServerOptions } from './config';
 import { Hub } from './hub';
+import { AdminGate, Stats } from './stats';
 
 function findClientDir(explicit?: string): string | null {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -24,7 +26,8 @@ export interface GameServer {
 }
 
 export function createGameServer(opts: ServerOptions = {}): GameServer {
-  const hub = new Hub(opts);
+  const stats = new Stats(opts.dataFile);
+  const hub = new Hub(opts, () => stats.addMatch());
   const allowedOrigins = ([] as Array<string | undefined>).concat(opts.publicOrigin).filter((o): o is string => !!o);
   const app = express();
   app.disable('x-powered-by');
@@ -33,6 +36,8 @@ export function createGameServer(opts: ServerOptions = {}): GameServer {
   app.get('/healthz', (_req, res) => {
     res.json({ ok: true, uptimeSec: Math.round((Date.now() - started) / 1000), ...hub.stats() });
   });
+
+  app.use('/api', apiRouter(stats, new AdminGate(opts.adminPasscode), allowedOrigins));
 
   const clientDir = findClientDir(opts.clientDir);
   if (clientDir) {
@@ -81,7 +86,10 @@ export function createGameServer(opts: ServerOptions = {}): GameServer {
       for (const c of wss.clients) c.terminate();
       return new Promise((resolve) => {
         http.closeAllConnections?.();
-        http.close(() => resolve());
+        http.close(() => {
+          stats.close();
+          resolve();
+        });
       });
     },
   };

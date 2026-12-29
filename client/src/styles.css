@@ -4446,6 +4446,10 @@ button.row:active {
   margin-left: -15px;
   width: calc(100% + 15px);
 }
+.menu-sheet .rows > :nth-child(5) {
+  margin-left: -20px;
+  width: calc(100% + 20px);
+}
 .menu-sheet .row-go {
   margin-left: auto;
 }

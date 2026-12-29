@@ -13,10 +13,17 @@ import './src/styles.css';
 import './src/game.css';
 import './src/platform.css';
 import { App } from './src/App';
-import { boot } from './src/store';
+import { boot, getState } from './src/store';
+import { atTable21 } from './src/bj21Session';
+import { startTelemetry } from './src/telemetry';
 import { installPressSounds } from './src/sound';
 
 boot();
+startTelemetry(() => {
+  const { identity, room } = getState();
+  const doing = room ? (room.phase === 'lobby' || room.phase === 'rematch' ? 'menu' : 'uk7') : atTable21() ? 'bj21' : 'menu';
+  return { identity, doing };
+});
 installPressSounds();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

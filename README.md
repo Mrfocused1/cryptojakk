@@ -19,7 +19,7 @@ npm run build      # vite build -> dist/client, esbuild -> dist/server.js
 npm start          # node dist/server.js  (serves client + /ws + /healthz on $PORT, default 3000)
 ```
 
-Node 22+ and npm. In dev, Vite proxies `/ws` (websocket) and `/healthz` to the server on port 3001.
+Node 22.13+ and npm. In dev, Vite proxies `/ws` (websocket) and `/healthz` to the server on port 3001.
 
 ## Environment variables
 
@@ -28,8 +28,20 @@ Node 22+ and npm. In dev, Vite proxies `/ws` (websocket) and `/healthz` to the s
 | `PORT` | `3000` | HTTP + WebSocket port (dev script sets 3001 for the server) |
 | `PUBLIC_ORIGIN` | unset | e.g. `https://jakk.example.com`. If set, WebSocket upgrades from browsers with a different `Origin` are refused. Comma-separated list allowed (`https://jakk.vercel.app,https://jakk.example.com`) so a client hosted elsewhere can connect. |
 | `VITE_WS_URL` | unset | **Client build-time** variable, e.g. `wss://game.example.com/ws`. Where the browser opens the multiplayer socket. Unset = same-origin `/ws`. |
+| `ADMIN_PASSCODE` | unset | Opens the admin page (`/admin`). 8 characters or more; the page stays shut without it. |
+| `DATA_FILE` | `data/jakk.db` | SQLite file holding the admin figures. On a host, put it on a persistent disk or the counts reset on each deploy. |
 
-Node does not read `.env` automatically: `node --env-file=.env dist/server.js`, or set the variables in your host.
+The server reads a `.env` in the folder it is started from; real environment variables win.
+
+## Admin page
+
+Menu > Admin (`/admin`) shows total players, new sign-ups, who's online, matches played and UK7 vs Blackjack 21, refreshed every 15 s.
+It needs the Node server: a static host alone (Vercel) has nothing to count with, so set `VITE_WS_URL` and `PUBLIC_ORIGIN` as for multiplayer.
+
+* Browsers send `POST /api/beat` every 30 s while visible, with finished solo games; unsent ones wait in `localStorage` (`cj.unsent`).
+  Friends' hands are counted by the server. Solo results are self-reported, so treat them as statistics, not proof.
+* A player is one browser that has picked a name or started a game (there are no accounts). A match is one finished UK7 hand or 21 round.
+* The file stores one-way player ids and dates only. Names of people online stay in memory.
 
 ## Layout
 

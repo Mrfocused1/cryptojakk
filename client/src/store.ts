@@ -21,6 +21,7 @@ import { navigate } from './router';
 import { readStore, removeStore, writeStore } from './storage';
 import { playSfx, vibrate } from './sound';
 import { record, recordStage } from './profile';
+import { reportMatch, wsUrl } from './telemetry';
 import type { BotLevel } from '@shared/ai';
 import { uk7Stage } from '@shared/progress';
 
@@ -203,14 +204,6 @@ let firstRunStart: number | null = null;
 const FRIENDS_ROOM_KEY = 'cj.friendsRoom';
 const LOCAL_SAVE_KEY = 'cj.local';
 const LOCAL_SAVE_MAX_AGE_MS = 12 * 3600 * 1000;
-
-/** Multiplayer endpoint: VITE_WS_URL (e.g. wss://game.example.com/ws) or same-origin /ws. */
-export function wsUrl(): string {
-  const configured = (import.meta.env.VITE_WS_URL as string | undefined)?.trim();
-  if (configured) return configured;
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${location.host}/ws`;
-}
 
 // A solo game runs in the browser (shared/local.ts) and never touches the network.
 let local: LocalGame | null = null;
@@ -466,7 +459,9 @@ function handle(msg: ServerMessage): void {
       const start = msg.resync ? null : planEvents(msg.events, prev, msg.view, state.room);
       patch({ view: msg.view, timer: readTimer(msg) });
       if (!msg.resync && msg.view.handOver && prev && !prev.handOver && !msg.view.spectator && state.room) {
-        record({ game: 'uk7', id: `${state.room.code}:${state.room.handNumber}:${Date.now()}`, at: new Date(), won: msg.view.winner === msg.view.you });
+        const id = `${state.room.code}:${state.room.handNumber}:${Date.now()}`;
+        if (local) reportMatch('uk7', id); // the server counts friends' hands itself
+        record({ game: 'uk7', id, at: new Date(), won: msg.view.winner === msg.view.you });
       }
       if (historyWatch) send({ type: 'requestHistory' });
       if (start) {

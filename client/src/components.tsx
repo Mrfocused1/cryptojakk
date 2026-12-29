@@ -549,6 +549,16 @@ export function AppHeader({
               <Icon name="next" className="row-go" />
             </button>
           )}
+          {!inGame && (
+            <button className="row" onClick={() => go('/admin')} data-testid="menu-admin">
+              <Icon name="shield" className="row-ico" />
+              <span className="row-t">
+                <strong>Admin</strong>
+                <small>Players and matches, for staff</small>
+              </span>
+              <Icon name="next" className="row-go" />
+            </button>
+          )}
           <button className="row" onClick={() => setMuted(!muted)}>
             <Icon name={muted ? 'mute' : 'sound'} className="row-ico" />
             <span className="row-t">
