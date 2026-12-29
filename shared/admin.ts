@@ -28,6 +28,8 @@ export interface PeriodRead extends PeriodStats {
 }
 export type Period = 'today' | 'week' | 'month' | 'all';
 export interface AdminStats {
+  /** Shown without a passcode (ADMIN_OPEN): names are left out. */
+  open?: boolean;
   at: number;
   /** when counting began */
   since: number;

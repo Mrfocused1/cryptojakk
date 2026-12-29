@@ -143,7 +143,7 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: (note?: str
         <p className="plain" data-testid="admin-updated">
           {stats ? `Updated ${clock(stats.at)}` : failed ? '' : 'Loading'}
           <button onClick={() => void load()}>Refresh</button>
-          <button onClick={() => onSignOut()}>Sign out</button>
+          {!stats?.open && <button onClick={() => onSignOut()}>Sign out</button>}
         </p>
       </div>
       {failed && (
@@ -151,6 +151,7 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: (note?: str
           {stats ? "The game server can't be reached. These figures may be out of date." : UNREACHABLE}
         </p>
       )}
+      {stats?.open && <p className="plain admin-open">Open for testing: anyone can see this page, so players' names are hidden.</p>}
       {stats && p && (
         <div className="admin-cols">
           <div>
@@ -215,6 +216,15 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: (note?: str
 export function AdminPage() {
   const [token, setToken] = useState(readSession);
   const [note, setNote] = useState<string | null>(null);
+  // Without a session, ask once whether the page is open (testing); if not, show the passcode form.
+  const [asking, setAsking] = useState(!token);
+  useEffect(() => {
+    if (!asking) return;
+    call('/admin/stats', {})
+      .then(({ status }) => status === 200 && setToken('open'))
+      .catch(() => undefined)
+      .finally(() => setAsking(false));
+  }, [asking]);
   const signOut = useCallback((why?: string) => {
     writeSession(null);
     setNote(why ?? null);
@@ -223,7 +233,7 @@ export function AdminPage() {
   return (
     <div className="screen page">
       <AppHeader onBack={() => navigate('/')} backLabel="Home" />
-      {token ? <Dashboard token={token} onSignOut={signOut} /> : <SignIn note={note} onToken={(t) => (writeSession(t), setToken(t))} />}
+      {asking ? <div className="body" /> : token ? <Dashboard token={token} onSignOut={signOut} /> : <SignIn note={note} onToken={(t) => (writeSession(t), setToken(t))} />}
     </div>
   );
 }

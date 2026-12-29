@@ -89,6 +89,15 @@ describe('admin over HTTP', () => {
     expect(JSON.parse(text)).toMatchObject({ players: 1, onlineCount: 1, online: [{ name: 'Ann', doing: 'uk7' }], periods: { today: { signUps: 1, uk7: 1, bj21: 0 } } });
   });
 
+  it('can be opened for testing, without giving out names', async () => {
+    srv = createGameServer({ adminOpen: true });
+    const api = `http://127.0.0.1:${await srv.listen(0)}/api`;
+    await post(`${api}/beat`, { token: 'secret-token-0123456789', name: 'Ann', doing: 'uk7' });
+    const text = await (await fetch(`${api}/admin/stats`)).text();
+    expect(text).not.toContain('Ann');
+    expect(JSON.parse(text)).toMatchObject({ open: true, players: 1, online: [{ name: 'Player', doing: 'uk7' }] });
+  });
+
   it('refuses rubbish and stays shut without a passcode', async () => {
     const api = await start();
     expect((await post(`${api}/beat`, '{nope')).status).toBe(400);

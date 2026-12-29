@@ -37,7 +37,7 @@ export function createGameServer(opts: ServerOptions = {}): GameServer {
     res.json({ ok: true, uptimeSec: Math.round((Date.now() - started) / 1000), ...hub.stats() });
   });
 
-  app.use('/api', apiRouter(stats, new AdminGate(opts.adminPasscode), allowedOrigins));
+  app.use('/api', apiRouter(stats, new AdminGate(opts.adminPasscode), allowedOrigins, opts.adminOpen));
 
   const clientDir = findClientDir(opts.clientDir);
   if (clientDir) {

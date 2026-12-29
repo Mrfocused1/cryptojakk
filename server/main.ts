@@ -19,6 +19,7 @@ const server = createGameServer({
   publicOrigin,
   dataFile: process.env.DATA_FILE || 'data/jakk.db',
   adminPasscode: process.env.ADMIN_PASSCODE,
+  adminOpen: process.env.ADMIN_OPEN === 'true',
   log: (m) => console.log(`[jakk] ${m}`),
 });
 server.listen(port).then((p) => {

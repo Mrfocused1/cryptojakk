@@ -590,6 +590,7 @@
 .admin-top h1 { font: italic 900 2.6rem/1.1 var(--display); letter-spacing: -0.02em; }
 .admin-top .plain { margin: 0; font-variant-numeric: tabular-nums; }
 .admin-top .plain button { min-height: 44px; margin-left: 18px; }
+.admin .admin-open { margin: 0 0 18px; color: var(--gold-2); }
 .admin > .error-text { margin: 0 0 18px; }
 .admin h2 { margin: 34px 0 12px; font: 800 1.7rem/1 var(--felt-serif); color: var(--gold-2); }
 .figures { display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding: 16px 0; }

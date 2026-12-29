@@ -29,6 +29,7 @@ Node 22.13+ and npm. In dev, Vite proxies `/ws` (websocket) and `/healthz` to th
 | `PUBLIC_ORIGIN` | unset | e.g. `https://jakk.example.com`. If set, WebSocket upgrades from browsers with a different `Origin` are refused. Comma-separated list allowed (`https://jakk.vercel.app,https://jakk.example.com`) so a client hosted elsewhere can connect. |
 | `VITE_WS_URL` | unset | **Client build-time** variable, e.g. `wss://game.example.com/ws`. Where the browser opens the multiplayer socket. Unset = same-origin `/ws`. |
 | `ADMIN_PASSCODE` | unset | Opens the admin page (`/admin`). 8 characters or more; the page stays shut without it. |
+| `ADMIN_OPEN` | unset | `true` opens the admin page to anyone, for testing. Players' names are hidden. Remove it afterwards. |
 | `DATA_FILE` | `data/jakk.db` | SQLite file holding the admin figures. On a host, put it on a persistent disk or the counts reset on each deploy. |
 
 The server reads a `.env` in the folder it is started from; real environment variables win.

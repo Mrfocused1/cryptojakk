@@ -12,7 +12,7 @@ function reports(x: unknown): MatchReport[] {
   return x.slice(0, MAX_REPORTS).map(obj).filter((m) => typeof m.id === 'string' && /^[\w:.-]{1,100}$/.test(m.id) && (m.game === 'uk7' || m.game === 'bj21') && Number.isSafeInteger(m.at)) as unknown as MatchReport[];
 }
 
-export function apiRouter(stats: Stats, gate: AdminGate, allowedOrigins: string[]): Router {
+export function apiRouter(stats: Stats, gate: AdminGate, allowedOrigins: string[], open = false): Router {
   const api = Router();
   api.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -44,9 +44,12 @@ export function apiRouter(stats: Stats, gate: AdminGate, allowedOrigins: string[
   });
 
   api.get('/admin/stats', (req, res) => {
-    if (!gate.check((req.headers.authorization ?? '').replace(/^Bearer /, ''))) return void res.status(401).json({ error: 'signed-out' });
+    const signedIn = gate.check((req.headers.authorization ?? '').replace(/^Bearer /, ''));
+    if (!signedIn && !open) return void res.status(401).json({ error: 'signed-out' });
     const asked = Number(req.query.day);
-    res.json(stats.read(Number.isSafeInteger(asked) ? asked : new Date().setHours(0, 0, 0, 0)));
+    const figures = stats.read(Number.isSafeInteger(asked) ? asked : new Date().setHours(0, 0, 0, 0));
+    if (!signedIn) Object.assign(figures, { open: true, online: figures.online.map((p) => ({ ...p, name: p.name && 'Player' })) });
+    res.json(figures);
   });
 
   api.use((_req, res) => void res.status(404).json({ error: 'not-found' }));

@@ -20,6 +20,8 @@ export interface ServerOptions {
   dataFile?: string;
   /** Opens the admin page. At least 8 characters; the page stays shut without it. */
   adminPasscode?: string;
+  /** Testing only: anyone may see the admin figures, without players' names. */
+  adminOpen?: boolean;
 }
 
 export const DEFAULT_MAX_ROOMS = 2000;
